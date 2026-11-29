@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "account": {
+    "issuer": "http://127.0.0.1:43139"
+  },
+  "cloud": {
+    "serverUrl": "http://127.0.0.1:43139/",
+    "gameId": "f63b29cc-33aa-4fef-a80a-308b866129fb"
+  }
+}

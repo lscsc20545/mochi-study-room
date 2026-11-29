@@ -1,0 +1,33 @@
+{
+  "name": "mochi-study-room",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "모찌의 공부방 - 사진으로 만드는 도트 방치형 학습 게임 (모바일 웹앱 / PWA)",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "icons": "node scripts/make-icons.mjs",
+    "art": "node --experimental-strip-types scripts/export-art.mjs",
+    "ocr-compare": "node scripts/ocr-compare.mjs",
+    "prepare-assets": "node scripts/prepare-assets.mjs"
+  },
+  "overrides": {
+    "esbuild": "0.28.2"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "tesseract.js": "^5.1.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "sharp": "^0.33.5",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.11",
+    "vite-plugin-pwa": "^0.21.1"
+  }
+}

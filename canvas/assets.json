@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "assets": {
+    "hero-room": {
+      "name": "모찌방 한 장 요약",
+      "path": "art/hero-room.png",
+      "description": "방 배경 위에 왕관·안경·목도리를 착용한 모찌를 합성한 대표 이미지. 코드로 그린 도트 아트를 scripts/export-art.mjs로 내보낸 것."
+    },
+    "pet-stages": {
+      "name": "펫 5단계 스프라이트 시트",
+      "path": "art/pet-stages.png",
+      "description": "알 → 아기 → 어린이 → 청소년 → 어른. 왼쪽부터 레벨 1/3/5/8/12 단계. 게임에서는 drawPet()이 실시간으로 같은 데이터를 그립니다."
+    },
+    "pet-collection": {
+      "name": "도감 친구 20종",
+      "path": "art/pet-collection.png",
+      "description": "모찌·별이·모래·몽글·새싹·톡톡·뭉치·루나·룡룡·왕별·보들·파도·도치·솜구름·반짝·꽁꽁 16종. 귀·꼬리·몸 형태·부리·날개가 종족별로 달라 실루엣이 구분됩니다. 도감 카드와 대결 상대에 사용."
+    },
+    "pet-equipment": {
+      "name": "장비 착용 레이어 예시",
+      "path": "art/pet-equipment.png",
+      "description": "비니·안경·목도리·날개+왕관을 착용한 청소년 모찌. 장비가 같은 격자에 그려져 정렬되는지 확인하는 용도."
+    },
+    "room": {
+      "name": "모찌의 방 배경(밤)",
+      "path": "art/room.png",
+      "description": "책장·액자·밤하늘 창문·러그·화분이 있는 120x80 논리 픽셀 배경. 모찌방 캔버스의 아래 레이어."
+    },
+    "room-day": {
+      "name": "방 배경(햇살)",
+      "path": "art/room-day.png",
+      "description": "레벨 3에 열리는 '햇살 방' 테마. 낮 하늘·해·민트 커튼. 같은 배경 코드에 팔레트만 바꾼 것."
+    },
+    "room-sakura": {
+      "name": "방 배경(벚꽃)",
+      "path": "art/room-sakura.png",
+      "description": "레벨 7에 열리는 '벚꽃 방' 테마. 분홍 벽·분홍 하늘·떨어지는 꽃잎."
+    },
+    "item-icons": {
+      "name": "상점 아이템 아이콘 11종",
+      "path": "art/item-icons.png",
+      "description": "비니, 왕관, 마법사 모자, 안경, 선글라스, 별, 목도리, 방울, 나비넥타이, 날개, 망토. 머리 실루엣 위에 그려 상점 카드에 사용."
+    },
+    "food-icons": {
+      "name": "간식 아이콘 3종",
+      "path": "art/food-icons.png",
+      "description": "사과, 별사탕, 케이크. 먹이 주기 모달과 상점에서 사용."
+    },
+    "app-icon": {
+      "name": "PWA 앱 아이콘(512)",
+      "path": "public/icons/icon-512.png",
+      "description": "안드로이드 홈 화면 아이콘. scripts/make-icons.mjs가 같은 팔레트의 SVG로 192/512/maskable/180 크기를 생성."
+    }
+  }
+}

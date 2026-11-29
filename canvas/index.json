@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "mainDocumentId": "mochi-design",
+  "boards": [
+    {
+      "id": "99aa67e4-9540-44a6-9094-b766d19b7813",
+      "name": "모찌의 공부방 — 디자인 & 아트"
+    }
+  ],
+  "documents": [
+    {
+      "id": "mochi-design",
+      "title": "모찌의 공부방 게임 디자인 문서"
+    }
+  ]
+}

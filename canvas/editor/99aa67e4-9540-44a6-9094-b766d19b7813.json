@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "nodes": {
+    "doc-design": {
+      "x": 40,
+      "y": 40,
+      "width": 560,
+      "height": 720
+    },
+    "asset-hero": {
+      "x": 600,
+      "y": 96
+    },
+    "asset-pet-stages": {
+      "x": 600,
+      "y": 576
+    },
+    "asset-pet-equipment": {
+      "x": 600,
+      "y": 1056
+    },
+    "asset-room": {
+      "x": 1160,
+      "y": 96
+    },
+    "asset-item-icons": {
+      "x": 1160,
+      "y": 576
+    },
+    "asset-food-icons": {
+      "x": 1160,
+      "y": 1056
+    },
+    "asset-app-icon": {
+      "x": 1720,
+      "y": 96
+    },
+    "file-app": {
+      "x": 1720,
+      "y": 576
+    },
+    "file-ocr": {
+      "x": 1720,
+      "y": 1056
+    },
+    "file-parse": {
+      "x": 2280,
+      "y": 96
+    },
+    "file-engine": {
+      "x": 2280,
+      "y": 576
+    },
+    "file-pixel": {
+      "x": 2280,
+      "y": 1056
+    },
+    "file-scene": {
+      "x": 2840,
+      "y": 96
+    },
+    "file-quiz": {
+      "x": 2840,
+      "y": 576
+    },
+    "file-store": {
+      "x": 2840,
+      "y": 1056
+    },
+    "asset-room-day": {
+      "x": 3400,
+      "y": 96
+    },
+    "asset-room-sakura": {
+      "x": 3400,
+      "y": 576
+    },
+    "file-profiles-screen": {
+      "x": 3400,
+      "y": 1056
+    },
+    "asset-pet-collection": {
+      "x": 3960,
+      "y": 96
+    },
+    "file-collection": {
+      "x": 3960,
+      "y": 576
+    }
+  },
+  "viewport": {
+    "x": 64,
+    "y": 32,
+    "zoom": 1
+  },
+  "view": "canvas",
+  "fitView": true
+}
