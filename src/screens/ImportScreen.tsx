@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { actions, newCard, newDeck } from '../game/store';
 import { DECK_EMOJI } from '../game/data';
+import { hasAiKey, readWorksheetWithAi } from '../game/ai';
 import { parseText, type ParsedEntry } from '../ocr/parse';
 import { imageFileToDataUrl, recognizeImage, type OcrProgress } from '../ocr/ocr';
 import { createSampleWordlist } from '../ocr/sample';
@@ -11,7 +12,7 @@ import type { Route } from '../routes';
 
 const TYPE_LABEL: Record<CardType, string> = { word: '단어', sentence: '문장', math: '연산' };
 
-type Phase = 'pick' | 'working' | 'review' | 'manual';
+type Phase = 'pick' | 'ready' | 'working' | 'review' | 'manual';
 
 export function ImportScreen({ deckId, go }: { deckId?: string; go: (r: Route) => void }) {
   const notify = useToast();
@@ -20,8 +21,11 @@ export function ImportScreen({ deckId, go }: { deckId?: string; go: (r: Route) =
 
   const [phase, setPhase] = useState<Phase>('pick');
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [aiImage, setAiImage] = useState<string | null>(null);
   const [thumb, setThumb] = useState<string | null>(null);
+  const [rotate, setRotate] = useState(0);
   const [progress, setProgress] = useState<OcrProgress>({ status: '준비 중', progress: 0, phase: 'engine' });
+  const [status, setStatus] = useState('사진을 읽는 중…');
   const [entries, setEntries] = useState<ParsedEntry[]>([]);
   const [skipped, setSkipped] = useState<string[]>([]);
   const [rawText, setRawText] = useState('');
@@ -30,12 +34,16 @@ export function ImportScreen({ deckId, go }: { deckId?: string; go: (r: Route) =
   const [deckName, setDeckName] = useState('사진 단어장');
   const [emoji, setEmoji] = useState('📷');
   const [error, setError] = useState<string | null>(null);
+  const [aiDone, setAiDone] = useState(false);
 
-  const applyText = (text: string) => {
+  const aiReady = hasAiKey();
+
+  const applyText = (text: string, fromAi = false) => {
     const parsed = parseText(text);
     setRawText(text);
     setEntries(parsed.entries);
     setSkipped(parsed.skipped);
+    setAiDone(fromAi);
     setPhase('review');
     if (parsed.entries.length === 0) {
       setError('글자는 읽었지만 카드로 바꾸지 못했어요. 직접 입력으로 보완해 주세요.');
@@ -46,36 +54,70 @@ export function ImportScreen({ deckId, go }: { deckId?: string; go: (r: Route) =
 
   const runOcr = async (url: string) => {
     setPhase('working');
+    setStatus('기기에서 글자를 읽는 중…');
     setError(null);
     setProgress({ status: '인식 엔진을 준비하는 중', progress: 0.02, phase: 'engine' });
     try {
-      const { text } = await recognizeImage(url, setProgress);
+      const { text } = await recognizeImage(url, setProgress, rotate);
       playSfx('pop');
-      applyText(text);
+      applyText(text, false);
     } catch (err) {
       setError(err instanceof Error ? err.message : '사진을 읽지 못했어요.');
-      setPhase('pick');
+      setPhase('ready');
     }
+  };
+
+  const runAi = async () => {
+    if (!aiImage) return;
+    setPhase('working');
+    setStatus('AI가 사진을 읽고 있어요…');
+    setError(null);
+    try {
+      const result = await readWorksheetWithAi(aiImage, setStatus);
+      const entriesFromAi: ParsedEntry[] = result.cards.map((card) => ({
+        type: card.type,
+        prompt: card.prompt,
+        answer: card.answer,
+        raw: '',
+      }));
+      setEntries(entriesFromAi);
+      setSkipped([]);
+      setRawText('');
+      setAiDone(true);
+      setPhase('review');
+      setError(null);
+      playSfx('levelup');
+      notify(`AI가 카드 ${entriesFromAi.length}개를 찾았어요`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'AI 판독에 실패했어요.');
+      setPhase('ready');
+    }
+  };
+
+  const preparePhoto = async (url: string, ai: string, small: string | null) => {
+    setPhotoUrl(url);
+    setAiImage(ai);
+    setThumb(small);
+    setRotate(0);
+    setError(null);
+    setPhase('ready');
   };
 
   const handleFile = async (file: File | undefined | null) => {
     if (!file) return;
     const url = URL.createObjectURL(file);
-    setPhotoUrl(url);
     try {
+      const aiData = await imageFileToDataUrl(file, 1600, 0.86);
       const small = await imageFileToDataUrl(file, 520, 0.62);
-      setThumb(small);
+      await preparePhoto(url, aiData, small);
     } catch {
-      setThumb(null);
+      await preparePhoto(url, url, null);
     }
-    await runOcr(url);
   };
 
   const useSample = async () => {
     const dataUrl = createSampleWordlist();
-    setPhotoUrl(dataUrl);
-    setThumb(dataUrl);
-    await runOcr(dataUrl);
+    await preparePhoto(dataUrl, dataUrl, dataUrl);
   };
 
   const patchEntry = (index: number, patch: Partial<ParsedEntry>) => {
@@ -117,6 +159,8 @@ export function ImportScreen({ deckId, go }: { deckId?: string; go: (r: Route) =
     go({ name: 'deck', deckId: deck.id });
   };
 
+  const rotated = rotate === 90 || rotate === 270;
+
   return (
     <div className="screen">
       <div className="row between">
@@ -137,9 +181,13 @@ export function ImportScreen({ deckId, go }: { deckId?: string; go: (r: Route) =
           <div className="panel">
             <h2>사진으로 단어장 만들기</h2>
             <p className="tiny dim" style={{ marginTop: 4 }}>
-              단어장, 문제집, 칠판을 찍어 올리면 글자를 읽어서 공부 카드로 바꿔줘요. 인식이 조금 틀릴 수
-              있으니 만든 뒤에 한 번만 확인해 주세요.
+              단어장·문제집을 찍으면 글자를 읽어서 공부 카드로 바꿔요. 만든 뒤에 꼭 한 번 확인해 주세요.
             </p>
+            {!aiReady && (
+              <p className="tiny" style={{ marginTop: 6, color: 'var(--sky)' }}>
+                💡 설정 → AI 사진 판독에 키를 넣으면 비뚤어진 사진·손글씨도 훨씬 정확하게 읽어요.
+              </p>
+            )}
           </div>
 
           <div className="photo-drop">
@@ -165,17 +213,76 @@ export function ImportScreen({ deckId, go }: { deckId?: string; go: (r: Route) =
           <button className="btn big" onClick={useSample}>
             🎁 체험용 단어장 사진으로 해보기
           </button>
-          <p className="tiny dim center">
-            체험용 사진은 앱이 직접 그려서 만든 것이라 카메라 없이도 인식 과정을 확인할 수 있어요.
+
+          {error && <div className="panel flat red small">{error}</div>}
+        </>
+      )}
+
+      {phase === 'ready' && photoUrl && (
+        <>
+          <div className="panel">
+            <h3>어떻게 읽을까요?</h3>
+            <p className="tiny dim" style={{ marginTop: 4 }}>
+              {aiReady
+                ? 'AI 판독은 사진을 이해해서 단어·문장·연산을 알아서 나눠 줘요. (DeepSeek API 사용)'
+                : 'AI 판독을 쓰려면 설정 → AI 사진 판독에서 API 키를 넣어 주세요. 지금은 기기 OCR만 쓸 수 있어요.'}
+            </p>
+          </div>
+
+          <div className="photo-frame">
+            <img
+              className="photo-preview"
+              src={photoUrl}
+              alt="고른 사진"
+              style={{
+                transform: `rotate(${rotate}deg)`,
+                maxWidth: rotated ? 230 : '100%',
+                maxHeight: rotated ? '100%' : 240,
+              }}
+            />
+          </div>
+
+          <div className="row" style={{ gap: 6 }}>
+            <button
+              className="btn sm grow"
+              onClick={() => {
+                setRotate((r) => (r + 270) % 360);
+                playSfx('tap');
+              }}
+            >
+              ⟲ 왼쪽으로
+            </button>
+            <button
+              className="btn sm grow"
+              onClick={() => {
+                setRotate((r) => (r + 90) % 360);
+                playSfx('tap');
+              }}
+            >
+              ⟳ 오른쪽으로
+            </button>
+            <span className="chip tiny">{rotate}°</span>
+          </div>
+          <p className="tiny dim center" style={{ marginTop: -4 }}>
+            기기 OCR은 사진이 기울면 잘 못 읽어요. 미리보기를 바로 세워 주세요.
           </p>
 
           {error && <div className="panel flat red small">{error}</div>}
 
-          {photoUrl && (
-            <div className="col">
-              <img className="photo-preview" src={photoUrl} alt="고른 사진" />
-            </div>
-          )}
+          <button className="btn primary big" disabled={!aiReady} onClick={runAi}>
+            ✨ AI로 판독 {aiReady ? '' : '(키 필요)'}
+          </button>
+          <button className="btn big" onClick={() => void runOcr(photoUrl)}>
+            🔍 기기 OCR로 판독
+          </button>
+          <div className="row" style={{ gap: 6 }}>
+            <button className="btn sm grow ghost" onClick={() => setPhase('pick')}>
+              다시 고르기
+            </button>
+            <button className="btn sm grow ghost" onClick={() => setPhase('manual')}>
+              직접 입력
+            </button>
+          </div>
         </>
       )}
 
@@ -183,24 +290,28 @@ export function ImportScreen({ deckId, go }: { deckId?: string; go: (r: Route) =
         <>
           <div className="panel">
             <div className="row between">
-              <span className="small bold">{progress.status}</span>
+              <span className="small bold">{status}</span>
               <span className="chip mint">{Math.round(progress.progress * 100)}%</span>
             </div>
             <div className="bar ocr-bar" style={{ marginTop: 8 }}>
               <div className="bar-fill" style={{ width: `${Math.max(3, progress.progress * 100)}%` }} />
             </div>
             <p className="tiny dim" style={{ marginTop: 8 }}>
-              처음 한 번만 인식 엔진과 한글·영어 사전(약 18MB)을 기기에 저장해요. 다음부터는 빠르고,
-              인터넷이 없어도 동작해요.
+              처음 한 번만 인식 엔진과 한글·영어 사전(약 18MB)을 기기에 저장해요. AI 판독은 사진을
+              DeepSeek로 보내 카드로 정리해요.
             </p>
           </div>
-          {photoUrl && <img className="photo-preview" src={photoUrl} alt="읽는 중인 사진" />}
+          {photoUrl && (
+            <div className="photo-frame">
+              <img className="photo-preview" src={photoUrl} alt="읽는 중인 사진" />
+            </div>
+          )}
           <div className="empty">
             <span className="spin" style={{ display: 'inline-block' }}>
               ⚙️
             </span>
             <br />
-            사진에서 글자를 찾는 중...
+            {aiDone ? '카드를 정리하는 중…' : '글자를 찾는 중...'}
           </div>
         </>
       )}
@@ -209,7 +320,7 @@ export function ImportScreen({ deckId, go }: { deckId?: string; go: (r: Route) =
         <>
           <div className="panel">
             <div className="row between">
-              <h3>인식 결과 확인</h3>
+              <h3>{aiDone ? 'AI가 읽은 카드' : '인식 결과 확인'}</h3>
               <span className="chip">{entries.length}개</span>
             </div>
             <div className="row wrap" style={{ gap: 4, marginTop: 6 }}>
@@ -349,14 +460,18 @@ export function ImportScreen({ deckId, go }: { deckId?: string; go: (r: Route) =
           )}
 
           <div className="row" style={{ gap: 6 }}>
-            <button className="btn grow" onClick={() => setPhase('manual')}>
-              ✏️ 직접 입력으로 보완
+            <button className="btn grow" onClick={() => setPhase(photoUrl ? 'ready' : 'manual')}>
+              🔄 다시 읽기
             </button>
             <button className="btn primary grow" onClick={save}>
               💾 {deckId ? '카드 추가' : '단어장 저장'}
             </button>
           </div>
-          {photoUrl && <img className="photo-preview" src={photoUrl} alt="원본 사진" />}
+          {photoUrl && (
+            <div className="photo-frame">
+              <img className="photo-preview" src={photoUrl} alt="원본 사진" />
+            </div>
+          )}
         </>
       )}
 
@@ -378,7 +493,7 @@ export function ImportScreen({ deckId, go }: { deckId?: string; go: (r: Route) =
               onChange={(e) => setManualText(e.target.value)}
             />
             <div className="row" style={{ gap: 6, marginTop: 8 }}>
-              <button className="btn grow" onClick={() => setPhase(photoUrl ? 'review' : 'pick')}>
+              <button className="btn grow" onClick={() => setPhase(photoUrl ? 'ready' : 'pick')}>
                 취소
               </button>
               <button

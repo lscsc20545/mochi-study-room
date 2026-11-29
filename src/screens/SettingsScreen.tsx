@@ -2,6 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { actions, useGame } from '../game/store';
 import { formatNumber, levelInfo, stageOf, STAGE_SHORT } from '../game/engine';
 import { initCloud, signIn, signOut, syncNow, useCloud } from '../game/cloud';
+import {
+  DEFAULT_AI,
+  clearAiSettings,
+  loadAiSettings,
+  saveAiSettings,
+  testAiConnection,
+} from '../game/ai';
 import { playSfx } from '../audio';
 import { Modal } from '../components/Modal';
 import { ProfileAvatar } from '../components/ProfileAvatar';
@@ -16,6 +23,12 @@ export function SettingsScreen({ go }: { go: (r: Route) => void }) {
   const [resetOpen, setResetOpen] = useState<'profile' | 'all' | null>(null);
   const [nameDraft, setNameDraft] = useState(game.pet.name);
   const [kidDraft, setKidDraft] = useState(game.name);
+  const initialAi = loadAiSettings();
+  const [aiKey, setAiKey] = useState(initialAi.apiKey);
+  const [aiModel, setAiModel] = useState(initialAi.model);
+  const [aiBase, setAiBase] = useState(initialAi.baseUrl);
+  const [aiStatus, setAiStatus] = useState<{ ok: boolean; message: string } | null>(null);
+  const [aiTesting, setAiTesting] = useState(false);
 
   useEffect(() => {
     void initCloud();
@@ -229,6 +242,83 @@ export function SettingsScreen({ go }: { go: (r: Route) => void }) {
             )}
           </>
         )}
+      </div>
+
+      <div className="panel">
+        <h3>AI 사진 판독 (DeepSeek)</h3>
+        <p className="tiny dim" style={{ marginTop: 4 }}>
+          비뚤어진 사진·손글씨·색 글씨가 섞인 학습지는 기기 OCR로 잘 읽히지 않아요. API 키를 넣으면 AI가
+          사진을 보고 단어·문장·연산 카드를 만들어 줍니다.
+        </p>
+        <input
+          className="input"
+          style={{ marginTop: 8 }}
+          type="password"
+          placeholder="DeepSeek API 키 (sk-...)"
+          value={aiKey}
+          autoComplete="off"
+          onChange={(event) => setAiKey(event.target.value)}
+        />
+        <div className="row" style={{ gap: 6, marginTop: 6 }}>
+          <input
+            className="input grow"
+            value={aiModel}
+            placeholder={DEFAULT_AI.model}
+            onChange={(event) => setAiModel(event.target.value)}
+          />
+          <input
+            className="input grow"
+            value={aiBase}
+            placeholder={DEFAULT_AI.baseUrl}
+            onChange={(event) => setAiBase(event.target.value)}
+          />
+        </div>
+        <div className="row" style={{ gap: 6, marginTop: 6 }}>
+          <button
+            className="btn sm grow primary"
+            onClick={() => {
+              saveAiSettings({ apiKey: aiKey, model: aiModel, baseUrl: aiBase });
+              setAiStatus({ ok: true, message: '저장했어요. 이제 사진 화면에서 AI 판독을 쓸 수 있어요.' });
+              playSfx('pop');
+            }}
+          >
+            저장
+          </button>
+          <button
+            className="btn sm grow"
+            disabled={aiTesting}
+            onClick={async () => {
+              setAiTesting(true);
+              setAiStatus(null);
+              const result = await testAiConnection({ apiKey: aiKey, model: aiModel, baseUrl: aiBase });
+              setAiStatus(result);
+              setAiTesting(false);
+            }}
+          >
+            {aiTesting ? '확인 중…' : '연결 확인'}
+          </button>
+          <button
+            className="btn sm"
+            onClick={() => {
+              clearAiSettings();
+              setAiKey('');
+              setAiModel(DEFAULT_AI.model);
+              setAiBase(DEFAULT_AI.baseUrl);
+              setAiStatus({ ok: true, message: '키를 지웠어요.' });
+            }}
+          >
+            삭제
+          </button>
+        </div>
+        {aiStatus && (
+          <p className={`tiny ${aiStatus.ok ? 'mint' : 'red'}`} style={{ marginTop: 6 }}>
+            {aiStatus.message}
+          </p>
+        )}
+        <p className="tiny dim" style={{ marginTop: 6, lineHeight: 1.6 }}>
+          키는 <b>이 기기 브라우저에만</b> 저장되고, 사진을 읽을 때 api.deepseek.com 으로만 전송돼요.
+          내보내기/클라우드 동기화에는 포함되지 않습니다. 사진 한 장당 보통 수십 원 이하예요.
+        </p>
       </div>
 
       <div className="panel">

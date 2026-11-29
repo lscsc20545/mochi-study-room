@@ -1402,3 +1402,22 @@ select.input {
   background: linear-gradient(180deg, var(--mint), var(--mint-dark));
   border-radius: 3px 3px 0 0;
 }
+
+/* ---------- 사진 미리보기(회전) ---------- */
+.photo-frame {
+  display: grid;
+  place-items: center;
+  min-height: 140px;
+  max-height: 260px;
+  overflow: hidden;
+  background: #0f0c16;
+  border: 3px solid var(--line);
+  border-radius: 6px;
+}
+.photo-frame .photo-preview {
+  border: none;
+  background: transparent;
+  max-height: 240px;
+  object-fit: contain;
+  transition: transform 0.2s ease-out;
+}

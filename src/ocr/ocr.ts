@@ -99,17 +99,26 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 }
 
 /** OCR 전처리: 축소 + 흑백 + 대비 강조 */
-export async function preprocessImage(src: string, maxSide = 1500): Promise<HTMLCanvasElement> {
+export async function preprocessImage(src: string, maxSide = 1500, rotate = 0): Promise<HTMLCanvasElement> {
   const img = await loadImage(src);
   const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
-  const w = Math.max(1, Math.round(img.naturalWidth * scale));
-  const h = Math.max(1, Math.round(img.naturalHeight * scale));
+  const dw = Math.max(1, Math.round(img.naturalWidth * scale));
+  const dh = Math.max(1, Math.round(img.naturalHeight * scale));
+  const turned = rotate === 90 || rotate === 270;
   const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
+  canvas.width = turned ? dh : dw;
+  canvas.height = turned ? dw : dh;
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(img, 0, 0, w, h);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.save();
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate(((rotate % 360) * Math.PI) / 180);
+  ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+  ctx.restore();
+  const w = canvas.width;
+  const h = canvas.height;
 
   const data = ctx.getImageData(0, 0, w, h);
   const px = data.data;
@@ -158,10 +167,11 @@ export interface OcrResult {
 export async function recognizeImage(
   src: string,
   onProgress?: (p: OcrProgress) => void,
+  rotate = 0,
 ): Promise<OcrResult> {
   progressSink = onProgress ?? null;
   try {
-    const canvas = await preprocessImage(src);
+    const canvas = await preprocessImage(src, 1500, rotate);
     onProgress?.(mapProgress('initializing tesseract', 0.6));
     const worker = await getWorker();
     const { data } = await worker.recognize(canvas);
