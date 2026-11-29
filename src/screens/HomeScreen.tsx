@@ -36,6 +36,7 @@ export function HomeScreen({ go }: { go: (r: Route) => void }) {
   const missions = missionsForDate(daily.date);
   const theme = ROOM_THEMES.find((t) => t.id === game.theme) ?? ROOM_THEMES[0];
   const friend = speciesById(game.activeSpecies);
+  const hasSeojinDeck = game.decks.some((deck) => deck.presetId === 'seojin-c3-my-neighbors');
   const hungry = game.pet.satiety < 20;
 
   const handleFeed = (foodId: (typeof FOODS)[number]['id']) => {
@@ -143,6 +144,30 @@ export function HomeScreen({ go }: { go: (r: Route) => void }) {
       <button className="btn primary big" onClick={() => go({ name: 'study' })}>
         📚 공부하러 가기
       </button>
+
+      {!hasSeojinDeck && (
+        <div className="panel tight" style={{ borderColor: 'var(--gold-dark)' }}>
+          <div className="row" style={{ gap: 8 }}>
+            <span style={{ fontSize: 22 }}>🦊</span>
+            <div className="grow" style={{ minWidth: 0 }}>
+              <div className="small bold">서진이 영어 단어장이 아직 없어요</div>
+              <div className="tiny dim">동네·직업·생활 표현 27장을 한 번에 추가</div>
+            </div>
+            <button
+              className="btn sm gold"
+              onClick={() => {
+                const deckId = actions.addPresetDeck('seojin-c3-my-neighbors');
+                if (!deckId) return;
+                playSfx('coin');
+                notify('서진이 영어 단어장을 추가했어요');
+                go({ name: 'deck', deckId });
+              }}
+            >
+              추가
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="row" style={{ gap: 6 }}>
         <button className="btn grow" style={{ fontSize: 13 }} onClick={() => setFeedOpen(true)}>

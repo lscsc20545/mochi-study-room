@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { actions, newCard, newDeck, useGame } from '../game/store';
+import { actions, useGame } from '../game/store';
 import { formatNumber } from '../game/engine';
 import { DECK_COLOR_HEX } from '../game/data';
-import { PRESET_DECKS, type PresetDeck } from '../game/presets';
+import { PRESET_DECKS } from '../game/presets';
 import { reviewCards } from '../game/quiz';
 import { useToast } from '../components/Toast';
 import { playSfx } from '../audio';
@@ -26,18 +26,12 @@ export function StudyScreen({ go }: { go: (r: Route) => void }) {
   const wrongTotal = reviewCards(game.decks).length;
   const addedPresets = new Set(game.decks.map((d) => d.presetId).filter(Boolean) as string[]);
 
-  const addPreset = (preset: PresetDeck) => {
-    const deck = newDeck({
-      name: preset.name,
-      emoji: preset.emoji,
-      color: preset.color,
-      presetId: preset.id,
-      cards: preset.cards.map((card) => newCard(card.type, card.prompt, card.answer)),
-    });
-    actions.addDeck(deck);
+  const addPreset = (presetId: string) => {
+    const deckId = actions.addPresetDeck(presetId);
+    if (!deckId) return;
     playSfx('coin');
-    notify(`${preset.name} 단어장을 추가했어요`);
-    go({ name: 'deck', deckId: deck.id });
+    notify('추천 단어장을 추가했어요');
+    go({ name: 'deck', deckId });
   };
 
   return (
@@ -79,7 +73,7 @@ export function StudyScreen({ go }: { go: (r: Route) => void }) {
               <button
                 className={`btn sm ${addedPresets.has(preset.id) ? '' : 'primary'}`}
                 disabled={addedPresets.has(preset.id)}
-                onClick={() => addPreset(preset)}
+                onClick={() => addPreset(preset.id)}
               >
                 {addedPresets.has(preset.id) ? '추가됨' : '추가'}
               </button>

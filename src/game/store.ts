@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { FOODS, SHOP_ITEMS, STARTER_DECK, missionsForDate } from './data';
 import { PET_SPECIES, isPetUnlocked } from './pets';
 import { ENEMIES, battleReward } from './battle';
+import { presetById } from './presets';
 import {
   REWARD,
   advanceIdle,
@@ -691,6 +692,27 @@ export const actions = {
     profile.activeSpecies = speciesId;
     commit();
     return true;
+  },
+
+  /** 추천 단어장 하나를 추가하고 새 단어장 id를 돌려줍니다. */
+  addPresetDeck(presetId: string): string | null {
+    const profile = activeProfile();
+    const preset = presetById(presetId);
+    if (!profile || !preset) return null;
+    if (profile.decks.some((deck) => deck.presetId === presetId)) {
+      return profile.decks.find((deck) => deck.presetId === presetId)?.id ?? null;
+    }
+    const deck = newDeck({
+      name: preset.name,
+      emoji: preset.emoji,
+      color: preset.color,
+      presetId: preset.id,
+      cards: preset.cards.map((card) => newCard(card.type, card.prompt, card.answer)),
+    });
+    profile.decks.unshift(deck);
+    evaluateUnlocks(profile);
+    commit();
+    return deck.id;
   },
 
   /** 새 친구 알림 하나 닫기 */
