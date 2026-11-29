@@ -25,6 +25,8 @@ export interface Deck {
   createdAt: number;
   /** 사진 미리보기 (작은 dataURL) */
   photo?: string;
+  /** 추천 단어장에서 추가된 경우 그 id */
+  presetId?: string;
 }
 
 export interface Perk {
