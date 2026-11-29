@@ -12,7 +12,27 @@ npm install
 npm run dev      # 개발 서버 (HOST/PORT 환경변수를 따릅니다)
 npm run build    # dist/ 정적 파일 생성 (base: './' → 어디에 올려도 동작)
 npm run preview  # 빌드 결과 미리보기
+npm run deploy:check  # dist를 /저장소명/ 하위 경로로 서빙해 자산 경로 검사
 ```
+
+## 배포 (아이들 기기로)
+
+### GitHub Pages — 이 저장소 그대로 배포
+1. github.com에서 **빈 저장소**를 만듭니다(README 추가 없이).
+2. 이 폴더에서 원격을 붙이고 처음으로 올립니다.
+   ```bash
+   git remote add origin https://github.com/<내아이디>/<저장소>.git
+   git push -u origin main
+   ```
+3. 저장소 **Settings → Pages → Source: GitHub Actions** 를 선택합니다.
+4. push하면 `.github/workflows/deploy.yml`이 `npm ci` → `npm run build` → `dist` 배포를 자동 실행합니다.
+   Actions 탭에서 완료되면 주소가 생깁니다: `https://<내아이디>.github.io/<저장소>/`
+5. 폰 Chrome에서 그 주소를 열고 ⋮ → **홈 화면에 추가**.
+
+- 빌드는 상대 경로(`base: './'`)라 **하위 주소에서도** 그대로 동작합니다. 배포 전 `npm run deploy:check`로 확인하세요.
+- **GitHub Pages에서는 OhMyGame 계정 동기화가 동작하지 않습니다**(매니페스트가 로컬 서비스를 가리킴). 설정 화면에 안내 문구가 뜨고, 기록은 기기 브라우저에 저장됩니다. 동기화가 필요하면 OhMyGame에서 발행하세요.
+- 저장소에 OCR 사전(약 18MB)과 wasm(약 8MB)이 포함되어 첫 push가 조금 큽니다(파일당 100MB 제한 이내).
+- 비공개(private) 저장소의 Pages 공개는 GitHub 유료 플랜이 필요합니다. 가족 테스트만이라면 공개 저장소에 코드를 올리거나, OhMyGame 발행을 쓰세요.
 
 ## 게임 흐름
 
