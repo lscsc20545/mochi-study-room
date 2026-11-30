@@ -23,9 +23,23 @@ export interface WeeklyReport {
   stage: string;
   dayStreak: number;
   missions: number;
+  /** 기록이 처음 남은 날짜(YYYY-MM-DD). 기록이 없으면 프로필을 만든 날 */
+  startDate: string;
 }
 
 const WEEKDAY = ['일', '월', '화', '수', '목', '금', '토'];
+
+/** 날짜별 기록의 가장 이른 날 (없으면 프로필 생성일) */
+export function historyStart(profile: Profile): string {
+  const keys = Object.keys(profile.stats.history ?? {}).sort();
+  if (keys.length > 0) return keys[0];
+  return todayStr(new Date(profile.createdAt));
+}
+
+/** 2026-11-30 → 11/30 */
+export function shortDate(date: string): string {
+  return `${date.slice(5, 7)}/${date.slice(8, 10)}`;
+}
 
 /** 오늘을 포함한 최근 7일 (오래된 순) */
 export function lastNDates(n: number): string[] {
@@ -62,6 +76,7 @@ export function weeklyReport(profile: Profile): WeeklyReport {
     stage: STAGE_NAMES[stageOf(info.level)],
     dayStreak: profile.stats.dayStreak,
     missions: profile.stats.daily.missionsClaimed.length,
+    startDate: historyStart(profile),
   };
 }
 
@@ -184,6 +199,10 @@ export interface ChildTrend {
   cards: number;
   streak: number;
   weekWins: number;
+  /** 기록이 처음 남은 날짜 */
+  startDate: string;
+  /** 이번 주 기록이 있는 날 수 (0이면 아직 기록 없음) */
+  recordDays: number;
 }
 
 function sumRange(profile: Profile, dates: string[]) {
@@ -232,6 +251,8 @@ export function childTrends(profiles: Profile[]): ChildTrend[] {
       cards: profile.decks.reduce((sum, deck) => sum + deck.cards.length, 0),
       streak: profile.stats.dayStreak,
       weekWins: profile.stats.weekWins,
+      startDate: historyStart(profile),
+      recordDays: days.filter((d) => d.answered > 0).length,
     };
   });
 }

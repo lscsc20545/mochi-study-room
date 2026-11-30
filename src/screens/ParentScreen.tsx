@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { actions, profileList, useGame } from '../game/store';
 import { formatNumber } from '../game/engine';
-import { childTrends, renderFamilyImage } from '../game/report';
+import { childTrends, renderFamilyImage, shortDate } from '../game/report';
 import { ProfileAvatar } from '../components/ProfileAvatar';
 import { useToast } from '../components/Toast';
 import { playSfx } from '../audio';
@@ -48,6 +48,9 @@ export function ParentScreen({ go }: { go: (r: Route) => void }) {
         </div>
         <p className="tiny dim" style={{ marginTop: 4 }}>
           아이 계정에 들어가지 않고 이 기기의 모든 아이 기록을 한 번에 볼 수 있어요.
+          <br />
+          ‘이번 주’는 오늘을 포함한 <b>최근 7일</b> 합계이고, 요일 막대는 그날 푼 문제 수예요.
+          공부하지 않은 날은 비어 있어요.
         </p>
         <div className="report-summary">
           <div className="reward-box">
@@ -93,6 +96,12 @@ export function ParentScreen({ go }: { go: (r: Route) => void }) {
             </div>
 
             <div className="row between" style={{ marginTop: 10 }}>
+              <span className="tiny dim">
+                {shortDate(trend.days[0].date)} ~ {shortDate(trend.days[trend.days.length - 1].date)}
+              </span>
+              <span className="tiny dim">기록 시작 {shortDate(trend.startDate)}</span>
+            </div>
+            <div className="row between" style={{ marginTop: 4 }}>
               <span className="tiny dim">이번 주</span>
               <span className="tiny">
                 {trend.answered}문제 · 정답률 {trend.accuracy}% · {trend.activeDays}일
@@ -104,17 +113,28 @@ export function ParentScreen({ go }: { go: (r: Route) => void }) {
                 )}
               </span>
             </div>
+            {trend.recordDays === 0 && (
+              <p className="tiny dim" style={{ marginTop: 6 }}>
+                최근 7일 동안 공부한 기록이 없어요.
+              </p>
+            )}
             <div className="report-chart mini">
               {trend.days.map((day) => (
                 <div key={day.date} className="report-col">
-                  <span className="tiny gold">{day.answered > 0 ? day.answered : ''}</span>
+                  <span className={day.answered > 0 ? 'tiny gold' : 'tiny dim'}>
+                    {day.answered > 0 ? day.answered : '·'}
+                  </span>
                   <div className="report-bar-track">
                     <div
                       className="report-bar"
                       style={{ height: `${Math.max(3, (day.answered / maxAnswered) * 100)}%` }}
                     />
                   </div>
-                  <span className="tiny dim">{day.label}</span>
+                  <span className="tiny dim">
+                    {day.label}
+                    <br />
+                    {day.date.slice(8, 10)}
+                  </span>
                 </div>
               ))}
             </div>

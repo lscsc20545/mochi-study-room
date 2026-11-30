@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { profileList, useGame } from '../game/store';
 import { formatNumber } from '../game/engine';
-import { renderReportImage, weeklyReport } from '../game/report';
+import { renderReportImage, shortDate, weeklyReport } from '../game/report';
 import { ProfileAvatar } from '../components/ProfileAvatar';
 import { useToast } from '../components/Toast';
 import { playSfx } from '../audio';
@@ -70,7 +70,8 @@ export function ReportScreen({ go, childId }: { go: (r: Route) => void; childId?
           <div className="grow">
             <h2>{target.name}의 주간 리포트</h2>
             <p className="tiny dim">
-              {report.days[0].date} ~ {report.days[report.days.length - 1].date}
+              {report.days[0].date} ~ {report.days[report.days.length - 1].date} · 기록 시작{' '}
+              {shortDate(report.startDate)}
             </p>
           </div>
         </div>
@@ -98,16 +99,46 @@ export function ReportScreen({ go, childId }: { go: (r: Route) => void; childId?
         <div className="report-chart">
           {report.days.map((day) => (
             <div key={day.date} className="report-col">
-              <span className="tiny gold">{day.answered > 0 ? day.answered : ''}</span>
+              <span className={day.answered > 0 ? 'tiny gold' : 'tiny dim'}>
+                {day.answered > 0 ? day.answered : '·'}
+              </span>
               <div className="report-bar-track">
                 <div
                   className="report-bar"
                   style={{ height: `${Math.max(2, (day.answered / report.maxAnswered) * 100)}%` }}
                 />
               </div>
-              <span className="tiny dim">{day.label}</span>
+              <span className="tiny dim">
+                {day.label}
+                <br />
+                {day.date.slice(8, 10)}
+              </span>
             </div>
           ))}
+        </div>
+      </div>
+
+      <div className="panel">
+        <div className="row between">
+          <span className="small bold">날짜별 기록</span>
+          <span className="tiny dim">최근 7일</span>
+        </div>
+        <div className="list-tight" style={{ marginTop: 8 }}>
+          {report.days
+            .slice()
+            .reverse()
+            .map((day) => (
+              <div key={day.date} className="row between tiny">
+                <span className="dim">
+                  {shortDate(day.date)} ({day.label})
+                </span>
+                <span className={day.answered > 0 ? '' : 'dim'}>
+                  {day.answered > 0
+                    ? `${day.answered}문제 · ${Math.round((day.correct / day.answered) * 100)}%`
+                    : '기록 없음'}
+                </span>
+              </div>
+            ))}
         </div>
       </div>
 
@@ -122,7 +153,7 @@ export function ReportScreen({ go, childId }: { go: (r: Route) => void; childId?
           </div>
           <div className="row between tiny">
             <span className="dim">최고 콤보</span>
-            <span>{report.bestCombo}연속</span>
+            <span>{report.bestCombo} 연속</span>
           </div>
           <div className="row between tiny">
             <span className="dim">대결 승리</span>
