@@ -7,10 +7,10 @@ import { useToast } from '../components/Toast';
 import { playSfx } from '../audio';
 import type { Route } from '../routes';
 
-export function ReportScreen({ go }: { go: (r: Route) => void }) {
+export function ReportScreen({ go, childId }: { go: (r: Route) => void; childId?: string }) {
   const game = useGame();
   const notify = useToast();
-  const [viewId, setViewId] = useState(game.id);
+  const [viewId, setViewId] = useState(childId ?? game.id);
   const profiles = profileList();
   const target = profiles.find((p) => p.id === viewId) ?? game;
   const report = useMemo(() => weeklyReport(target), [target, target.stats.history]);
@@ -41,8 +41,11 @@ export function ReportScreen({ go }: { go: (r: Route) => void }) {
   return (
     <div className="screen">
       <div className="row between">
-        <button className="btn sm ghost" onClick={() => go({ name: 'settings' })}>
-          ‹ 설정
+        <button
+          className="btn sm ghost"
+          onClick={() => go(childId ? { name: 'parent' } : { name: 'settings' })}
+        >
+          ‹ {childId ? '전체 현황' : '설정'}
         </button>
         <span className="chip mint">최근 7일</span>
       </div>

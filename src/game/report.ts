@@ -164,3 +164,147 @@ export function renderReportImage(profile: Profile, report: WeeklyReport): HTMLC
 
   return canvas;
 }
+
+/* ------------------------- 부모님 통합 대시보드 ------------------------- */
+
+export interface ChildTrend {
+  profile: Profile;
+  days: DayStat[];
+  answered: number;
+  correct: number;
+  accuracy: number;
+  activeDays: number;
+  prevAnswered: number;
+  prevAccuracy: number;
+  /** 지난주 대비 푼 문제 증감률(%), 비교 불가면 null */
+  delta: number | null;
+  level: number;
+  stage: string;
+  coins: number;
+  cards: number;
+  streak: number;
+  weekWins: number;
+}
+
+function sumRange(profile: Profile, dates: string[]) {
+  let answered = 0;
+  let correct = 0;
+  for (const date of dates) {
+    const entry = profile.stats.history[date];
+    if (!entry) continue;
+    answered += entry.a;
+    correct += entry.c;
+  }
+  return { answered, correct, accuracy: answered > 0 ? Math.round((correct / answered) * 100) : 0 };
+}
+
+/** 모든 아이의 이번 주/지난주를 한 번에 계산합니다. */
+export function childTrends(profiles: Profile[]): ChildTrend[] {
+  const all = lastNDates(14);
+  const prevDates = all.slice(0, 7);
+  const weekDates = all.slice(7);
+  return profiles.map((profile) => {
+    const week = sumRange(profile, weekDates);
+    const prev = sumRange(profile, prevDates);
+    const info = levelInfo(profile.pet.xp);
+    const days = lastNDates(7).map((date) => {
+      const entry = profile.stats.history[date];
+      return {
+        date,
+        label: WEEKDAY[new Date(`${date}T00:00:00`).getDay()],
+        answered: entry?.a ?? 0,
+        correct: entry?.c ?? 0,
+      };
+    });
+    return {
+      profile,
+      days,
+      answered: week.answered,
+      correct: week.correct,
+      accuracy: week.accuracy,
+      activeDays: days.filter((d) => d.answered > 0).length,
+      prevAnswered: prev.answered,
+      prevAccuracy: prev.accuracy,
+      delta: prev.answered > 0 ? Math.round(((week.answered - prev.answered) / prev.answered) * 100) : null,
+      level: info.level,
+      stage: STAGE_NAMES[stageOf(info.level)],
+      coins: profile.coins,
+      cards: profile.decks.reduce((sum, deck) => sum + deck.cards.length, 0),
+      streak: profile.stats.dayStreak,
+      weekWins: profile.stats.weekWins,
+    };
+  });
+}
+
+/** 온 가족 요약 이미지 (720 x 200 + 아이 수 x 170) */
+export function renderFamilyImage(trends: ChildTrend[]): HTMLCanvasElement {
+  const W = 720;
+  const H = 250 + trends.length * 175;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d')!;
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#221b33');
+  bg.addColorStop(1, '#17121f');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  const totalAnswered = trends.reduce((sum, t) => sum + t.answered, 0);
+  const totalCorrect = trends.reduce((sum, t) => sum + t.correct, 0);
+  const accuracy = totalAnswered > 0 ? Math.round((totalCorrect / totalAnswered) * 100) : 0;
+
+  ctx.fillStyle = '#fdf7ec';
+  ctx.font = 'bold 34px "Malgun Gothic", sans-serif';
+  ctx.fillText('우리 아이들 주간 학습 리포트', 48, 74);
+  ctx.fillStyle = '#a99fc4';
+  ctx.font = '20px "Malgun Gothic", sans-serif';
+  ctx.fillText(`${lastNDates(7)[0]} ~ ${lastNDates(7)[6]}`, 48, 106);
+  ctx.fillStyle = '#ffd166';
+  ctx.font = 'bold 24px "Malgun Gothic", sans-serif';
+  ctx.fillText(
+    `${trends.length}명 · 이번 주 ${totalAnswered}문제 · 정답률 ${accuracy}%`,
+    48,
+    146,
+  );
+
+  trends.forEach((trend, index) => {
+    const y = 176 + index * 175;
+    ctx.fillStyle = '#2c2440';
+    ctx.strokeStyle = '#554675';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.roundRect(40, y, W - 80, 155, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#fdf7ec';
+    ctx.font = 'bold 26px "Malgun Gothic", sans-serif';
+    ctx.fillText(`${trend.profile.name}  Lv.${trend.level} ${trend.stage}`, 66, y + 44);
+    ctx.fillStyle = '#a99fc4';
+    ctx.font = '19px "Malgun Gothic", sans-serif';
+    ctx.fillText(
+      `이번 주 ${trend.answered}문제 · 정답률 ${trend.accuracy}% · 공부한 날 ${trend.activeDays}일`,
+      66,
+      y + 76,
+    );
+    ctx.fillText(`연속 ${trend.streak}일 · 카드 ${trend.cards}개 · 대결 ${trend.weekWins}승`, 66, y + 104);
+
+    // 미니 막대
+    const max = Math.max(1, ...trend.days.map((d) => d.answered));
+    trend.days.forEach((day, i) => {
+      const barH = Math.round((day.answered / max) * 54);
+      const x = 470 + i * 26;
+      ctx.fillStyle = day.answered > 0 ? '#7fe0b0' : '#3d3357';
+      ctx.fillRect(x, y + 110 - barH, 16, Math.max(3, barH));
+      ctx.fillStyle = '#a99fc4';
+      ctx.font = '14px "Malgun Gothic", sans-serif';
+      ctx.fillText(day.label, x + 4, y + 128);
+    });
+  });
+
+  ctx.fillStyle = '#554675';
+  ctx.font = '16px "Malgun Gothic", sans-serif';
+  ctx.fillText('모찌의 공부방 · 이 기기에 저장된 아이들 기록', 48, H - 26);
+  return canvas;
+}

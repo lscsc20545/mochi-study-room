@@ -62,6 +62,12 @@ export function ProfilesScreen({ go }: { go: (r: Route) => void }) {
       </div>
 
       {profiles.length > 0 && (
+        <button className="btn big" onClick={() => go({ name: 'parent' })}>
+          👨‍👩‍👧 부모님 리포트 (전체 아이 현황)
+        </button>
+      )}
+
+      {profiles.length > 0 && (
         <div className="profile-grid">
           {profiles.map((profile) => {
             const info = levelInfo(profile.pet.xp);

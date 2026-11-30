@@ -12,7 +12,8 @@ export type Route =
   | { name: 'battle' }
   | { name: 'shop' }
   | { name: 'settings' }
-  | { name: 'report' }
+  | { name: 'report'; childId?: string }
+  | { name: 'parent' }
   | { name: 'profiles' };
 
 export const TABS: { name: TabName; label: string; emoji: string }[] = [
@@ -40,6 +41,7 @@ export function currentTab(route: Route): TabName {
       return 'shop';
     case 'settings':
     case 'report':
+    case 'parent':
     case 'profiles':
       return 'settings';
   }

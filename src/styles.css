@@ -1421,3 +1421,15 @@ select.input {
   object-fit: contain;
   transition: transform 0.2s ease-out;
 }
+
+/* ---------- 부모님 대시보드 ---------- */
+.report-chart.mini {
+  height: 64px;
+  margin-top: 6px;
+}
+.report-chart.mini .report-col {
+  gap: 2px;
+}
+.report-chart.mini .tiny {
+  font-size: 10px;
+}

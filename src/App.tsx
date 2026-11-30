@@ -13,6 +13,7 @@ import { CollectionScreen } from './screens/CollectionScreen';
 import { BattleScreen } from './screens/BattleScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { ReportScreen } from './screens/ReportScreen';
+import { ParentScreen } from './screens/ParentScreen';
 import { ProfilesScreen } from './screens/ProfilesScreen';
 import { ToastProvider } from './components/Toast';
 import { Modal } from './components/Modal';
@@ -43,6 +44,8 @@ function titleFor(route: Route, deckName?: string): { title: string; sub: string
       return { title: '설정', sub: '기록과 소리를 관리해요' };
     case 'report':
       return { title: '부모님 리포트', sub: '아이의 이번 주 학습 기록' };
+    case 'parent':
+      return { title: '부모님 리포트', sub: '전체 아이의 학습 현황' };
     case 'profiles':
       return { title: '아이 프로필', sub: '아이마다 따로 관리해요' };
   }
@@ -136,7 +139,10 @@ export default function App() {
           {!forceProfiles && route.name === 'collection' && <CollectionScreen go={go} />}
           {!forceProfiles && route.name === 'battle' && <BattleScreen go={go} />}
           {!forceProfiles && route.name === 'settings' && <SettingsScreen go={go} />}
-          {!forceProfiles && route.name === 'report' && <ReportScreen go={go} />}
+          {!forceProfiles && route.name === 'report' && (
+            <ReportScreen go={go} childId={route.childId} />
+          )}
+          {!forceProfiles && route.name === 'parent' && <ParentScreen go={go} />}
         </div>
 
         {showTabs && (
