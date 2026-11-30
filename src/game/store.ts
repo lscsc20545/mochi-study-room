@@ -31,6 +31,7 @@ import type {
 } from './types';
 
 const KEY = 'mochi-study-room:v2';
+const BACKUP_KEY = 'mochi-study-room:v2:backup';
 const LEGACY_KEY = 'mochi-study-room:v1';
 const SAVE_DELAY = 600;
 
@@ -216,21 +217,46 @@ function load(): SaveFile {
     if (raw) {
       const saved = JSON.parse(raw) as Partial<SaveFile>;
       const profiles = Array.isArray(saved.profiles) ? saved.profiles.map(normalizeProfile) : [];
-      const active = profiles.find((p) => p.id === saved.activeProfileId)?.id ?? profiles[0]?.id ?? null;
-      return {
-        version: 2,
-        settings: { ...defaultSettings, ...(saved.settings ?? {}) },
-        activeProfileId: active,
-        profiles,
-      };
+      if (profiles.length > 0) {
+        const active = profiles.find((p) => p.id === saved.activeProfileId)?.id ?? profiles[0]?.id ?? null;
+        return {
+          version: 2,
+          settings: { ...defaultSettings, ...(saved.settings ?? {}) },
+          activeProfileId: active,
+          profiles,
+        };
+      }
     }
-    const legacy = localStorage.getItem(LEGACY_KEY);
-    if (legacy) return migrateLegacy(legacy, base);
-    return base;
   } catch (err) {
     console.warn('[모찌] 저장된 기록을 읽지 못했어요', err);
-    return base;
   }
+  // 저장 파일이 비었거나 깨졌으면 직전 백업으로 되살린다.
+  try {
+    const backup = localStorage.getItem(BACKUP_KEY);
+    if (backup) {
+      const saved = JSON.parse(backup) as Partial<SaveFile>;
+      const profiles = Array.isArray(saved.profiles) ? saved.profiles.map(normalizeProfile) : [];
+      if (profiles.length > 0) {
+        console.warn('[모찌] 백업에서 기록을 되살렸어요');
+        const active = profiles.find((p) => p.id === saved.activeProfileId)?.id ?? profiles[0]?.id ?? null;
+        return {
+          version: 2,
+          settings: { ...defaultSettings, ...(saved.settings ?? {}) },
+          activeProfileId: active,
+          profiles,
+        };
+      }
+    }
+  } catch (err) {
+    console.warn('[모찌] 백업도 읽지 못했어요', err);
+  }
+  try {
+    const legacy = localStorage.getItem(LEGACY_KEY);
+    if (legacy) return migrateLegacy(legacy, base);
+  } catch (err) {
+    console.warn('[모찌] 예전 기록을 읽지 못했어요', err);
+  }
+  return base;
 }
 
 let save: SaveFile = load();
@@ -273,7 +299,11 @@ function saveNow() {
     saveTimer = null;
   }
   try {
-    localStorage.setItem(KEY, JSON.stringify(save));
+    const next = JSON.stringify(save);
+    // 직전 정상 저장본을 백업해 둔다(저장 파일이 깨졌을 때 되살리기용)
+    const prev = localStorage.getItem(KEY);
+    if (prev && prev !== next) localStorage.setItem(BACKUP_KEY, prev);
+    localStorage.setItem(KEY, next);
   } catch (err) {
     console.warn('[모찌] 저장에 실패했어요', err);
   }
@@ -881,12 +911,20 @@ export const actions = {
     try {
       const parsed = JSON.parse(raw) as SaveFile & Partial<Profile>;
       if (parsed && Array.isArray((parsed as SaveFile).profiles)) {
-        const profiles = parsed.profiles.map(normalizeProfile);
+        const incoming = parsed.profiles.map(normalizeProfile);
+        // 다른 기기 기록을 합칩니다. 같은 아이는 가져온 기록으로 바꾸고, 이 기기에만 있는 아이는 그대로 둔어요.
+        const merged = [...save.profiles];
+        for (const profile of incoming) {
+          const index = merged.findIndex((p) => p.id === profile.id);
+          if (index >= 0) merged[index] = profile;
+          else merged.push(profile);
+        }
+        const keepActive = merged.some((p) => p.id === save.activeProfileId);
         save = {
           version: 2,
-          settings: { ...defaultSettings, ...(parsed.settings ?? {}) },
-          activeProfileId: profiles.find((p) => p.id === parsed.activeProfileId)?.id ?? profiles[0]?.id ?? null,
-          profiles,
+          settings: save.settings,
+          activeProfileId: keepActive ? save.activeProfileId : merged[0]?.id ?? null,
+          profiles: merged,
         };
         pendingOffline = undefined;
         commit();

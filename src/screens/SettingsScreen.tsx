@@ -324,7 +324,7 @@ export function SettingsScreen({ go }: { go: (r: Route) => void }) {
       <div className="panel">
         <h3>기록 보관</h3>
         <p className="tiny dim" style={{ marginTop: 4 }}>
-          기록은 이 기기 브라우저에 아이별로 저장돼요. 파일로 내보내면 다른 기기로 옮길 수 있어요.
+          기록은 <b>이 기기 브라우저</b>에만 남기 때문에, 아이가 다른 기기(휴대폰)에서 공부한 기록은 이 화면에 바로 보이지 않았어요. 그래서 기기를 오가는 경우 이 화면의 <b>⬇️ 전체 내보내기</b>로 파일을 만들어 <b>⬆️ 가져오기</b>하면 아이별 기록이 그대로 합쳐집니다(다른 아이 기록은 유지).
         </p>
         <div className="row" style={{ gap: 6, marginTop: 8 }}>
           <button className="btn sm grow" onClick={exportData}>
@@ -373,7 +373,7 @@ export function SettingsScreen({ go }: { go: (r: Route) => void }) {
           event.target.value = '';
           if (!file) return;
           const text = await file.text();
-          if (actions.importJson(text)) notify('기록을 가져왔어요!');
+          if (actions.importJson(text)) notify('기록을 가져왔어요! (같은 아이는 가져온 기록으로 바꿔요)');
           else notify('파일을 읽지 못했어요');
         }}
       />
