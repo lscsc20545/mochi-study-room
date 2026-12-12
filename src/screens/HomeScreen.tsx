@@ -154,6 +154,11 @@ export function HomeScreen({ go }: { go: (r: Route) => void }) {
         selectedOrnamentId={selectedOrnamentId}
         onSelectSlot={handleSelectSlot}
         onMoveOrnament={handleMoveOrnament}
+        onSurpriseEvent={(message) => {
+          playSfx('coin');
+          haptic(15);
+          notify(message);
+        }}
         stageLabel={`Lv.${stageInfo.stage + 1} ${stageInfo.name}`}
         placedCount={placedCount}
       />

@@ -332,8 +332,32 @@ interface TreeCanvasProps {
   selectedOrnamentId?: string | null;
   onSelectSlot: (slotId: string) => void;
   onMoveOrnament?: (fromSlotId: string, toSlotId: string) => void;
+  onSurpriseEvent?: (message: string) => void;
   stageLabel: string;
   placedCount: number;
+}
+
+interface SurpriseEventState {
+  kind: 'santa' | 'rudolph' | 'gift';
+  startedAt: number;
+  duration: number;
+  side: -1 | 1;
+  tapped: boolean;
+  /** 마지막 화면 좌표(터치 판정용) */
+  hitX: number;
+  hitY: number;
+  hitR: number;
+}
+
+interface BurstParticle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  color: string;
+  life: number;
+  maxLife: number;
+  size: number;
 }
 
 interface DragState {
@@ -356,11 +380,15 @@ export function TreeCanvas({
   selectedOrnamentId = null,
   onSelectSlot,
   onMoveOrnament,
+  onSurpriseEvent,
   stageLabel,
   placedCount,
 }: TreeCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const dragRef = useRef<DragState | null>(null);
+  const eventRef = useRef<SurpriseEventState | null>(null);
+  const nextEventAtRef = useRef<number>(0);
+  const burstsRef = useRef<BurstParticle[]>([]);
   const stateRef = useRef({ tree, editing, selectedSlotId, selectedOrnamentId });
   stateRef.current = { tree, editing, selectedSlotId, selectedOrnamentId };
 
@@ -623,6 +651,173 @@ export function TreeCanvas({
         }
       }
 
+      // 9. 산타·루돌프·깜짝 선물 소소한 이벤트
+      if (nextEventAtRef.current === 0) {
+        nextEventAtRef.current = t + 3.5; // 첫 이벤트는 3.5초 뒤 등장
+      }
+      if (!eventRef.current && t >= nextEventAtRef.current) {
+        const kinds: Array<'santa' | 'rudolph' | 'gift'> = ['santa', 'rudolph', 'gift'];
+        const pick = kinds[Math.floor(Math.random() * kinds.length)];
+        eventRef.current = {
+          kind: pick,
+          startedAt: t,
+          duration: pick === 'santa' ? 9.5 : 8.5,
+          side: Math.random() < 0.5 ? -1 : 1,
+          tapped: false,
+          hitX: -999,
+          hitY: -999,
+          hitR: 28,
+        };
+      }
+
+      const ev = eventRef.current;
+      if (ev) {
+        const elapsed = t - ev.startedAt;
+        const p = elapsed / ev.duration;
+        if (p >= 1) {
+          eventRef.current = null;
+          nextEventAtRef.current = t + 5 + Math.random() * 6;
+        } else if (ev.kind === 'santa') {
+          // 하늘 위를 가로지르는 산타와 루돌프 썰매
+          const dir = ev.side;
+          const sx = dir === 1 ? -40 + (w + 80) * p : w + 40 - (w + 80) * p;
+          const sy = h * 0.14 + Math.sin(p * Math.PI * 3) * 9;
+          ev.hitX = sx;
+          ev.hitY = sy;
+          ev.hitR = 32;
+
+          ctx.save();
+          ctx.translate(sx, sy);
+          if (dir === -1) ctx.scale(-1, 1);
+          // 별가루 꼬리
+          for (let i = 1; i <= 5; i++) {
+            ctx.fillStyle = `rgba(254, 240, 138, ${(0.55 - i * 0.09).toFixed(2)})`;
+            ctx.beginPath();
+            ctx.arc(-20 - i * 9, Math.sin(t * 6 + i) * 3, 2.4 - i * 0.3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          // 썰매 본체
+          ctx.fillStyle = '#dc2626';
+          ctx.beginPath();
+          ctx.roundRect(-18, -4, 22, 11, 4);
+          ctx.fill();
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(-20, 9);
+          ctx.lineTo(8, 9);
+          ctx.quadraticCurveTo(13, 9, 13, 4);
+          ctx.stroke();
+          // 산타 모자
+          ctx.fillStyle = '#fef3c7';
+          ctx.beginPath();
+          ctx.arc(-7, -8, 5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ef4444';
+          ctx.beginPath();
+          ctx.moveTo(-12, -10);
+          ctx.lineTo(-6, -18);
+          ctx.lineTo(-1, -10);
+          ctx.closePath();
+          ctx.fill();
+          // 앞쪽 루돌프
+          ctx.fillStyle = '#92400e';
+          ctx.beginPath();
+          ctx.ellipse(22, 1, 8, 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(29, -5, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          // 루돌프 빨간 코
+          ctx.fillStyle = '#ef4444';
+          ctx.beginPath();
+          ctx.arc(34, -5, 2.3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else if (ev.kind === 'rudolph') {
+          // 트리 옆에서 빼꼼 고개를 내미는 루돌프
+          const peek = p < 0.2 ? p / 0.2 : p > 0.8 ? (1 - p) / 0.2 : 1;
+          const jump = ev.tapped ? Math.abs(Math.sin(t * 14)) * 10 : 0;
+          const rx = ev.side === 1 ? w * 0.86 - peek * 26 : w * 0.14 + peek * 26;
+          const ry = h * 0.72 - jump;
+          ev.hitX = rx;
+          ev.hitY = ry;
+          ev.hitR = 28;
+
+          ctx.save();
+          ctx.translate(rx, ry);
+          ctx.fillStyle = '#92400e';
+          ctx.beginPath();
+          ctx.arc(0, 0, 14, 0, Math.PI * 2);
+          ctx.fill();
+          // 뿔
+          ctx.strokeStyle = '#78350f';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(-6, -11);
+          ctx.lineTo(-12, -23);
+          ctx.moveTo(6, -11);
+          ctx.lineTo(12, -23);
+          ctx.stroke();
+          // 눈 & 반짝이는 빨간 코
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath();
+          ctx.arc(-5, -3, 2, 0, Math.PI * 2);
+          ctx.arc(5, -3, 2, 0, Math.PI * 2);
+          ctx.fill();
+          const noseGlow = 0.7 + 0.3 * Math.sin(t * 8);
+          ctx.fillStyle = `rgba(239, 68, 68, ${noseGlow.toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(0, 4, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else if (ev.kind === 'gift') {
+          // 트리 옆 바닥에 몰래 놓인 반짝이는 깜짝 선물 상자
+          const pop = Math.min(1, p / 0.15);
+          const wobble = Math.sin(t * 7) * 0.12;
+          const gx = ev.side === 1 ? w * 0.85 : w * 0.15;
+          const gy = h * 0.83;
+          ev.hitX = gx;
+          ev.hitY = gy;
+          ev.hitR = 28;
+
+          ctx.save();
+          ctx.translate(gx, gy);
+          ctx.scale(pop, pop);
+          ctx.rotate(wobble);
+          ctx.fillStyle = '#f43f5e';
+          ctx.beginPath();
+          ctx.roundRect(-14, -12, 28, 24, 4);
+          ctx.fill();
+          ctx.fillStyle = '#fde047';
+          ctx.fillRect(-3, -12, 6, 24);
+          ctx.fillRect(-14, -3, 28, 6);
+          ctx.restore();
+        }
+      }
+
+      // 10. 이벤트 터치 시 반짝이 파티클
+      if (burstsRef.current.length > 0) {
+        const nextBursts: BurstParticle[] = [];
+        for (const b of burstsRef.current) {
+          b.x += b.vx;
+          b.y += b.vy;
+          b.vy += 0.08;
+          b.life += 1 / 60;
+          if (b.life < b.maxLife) {
+            ctx.save();
+            ctx.globalAlpha = 1 - b.life / b.maxLife;
+            ctx.fillStyle = b.color;
+            ctx.beginPath();
+            ctx.arc(b.x, b.y, b.size, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+            nextBursts.push(b);
+          }
+        }
+        burstsRef.current = nextBursts;
+      }
+
       raf = window.requestAnimationFrame(render);
     };
 
@@ -652,19 +847,61 @@ export function TreeCanvas({
     return bestId;
   };
 
+  const spawnBurst = (x: number, y: number) => {
+    const colors = ['#fde047', '#fb7185', '#38bdf8', '#4ade80', '#ffffff'];
+    for (let i = 0; i < 18; i++) {
+      const a = (Math.PI * 2 * i) / 18 + Math.random() * 0.3;
+      const spd = 1.4 + Math.random() * 2.4;
+      burstsRef.current.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - 1.2,
+        color: colors[i % colors.length],
+        life: 0,
+        maxLife: 0.75 + Math.random() * 0.35,
+        size: 2.2 + Math.random() * 2.2,
+      });
+    }
+  };
+
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const hitId = findSlotAt(e.clientX, e.clientY);
-    if (!hitId) return;
     const rect = canvas.getBoundingClientRect();
     const px = e.clientX - rect.left;
     const py = e.clientY - rect.top;
+
+    // 1) 산타·루돌프·깜짝 선물 이벤트 터치 먼저 확인
+    const ev = eventRef.current;
+    if (ev && !ev.tapped && Math.hypot(ev.hitX - px, ev.hitY - py) <= ev.hitR) {
+      ev.tapped = true;
+      spawnBurst(ev.hitX, ev.hitY);
+      const messages = {
+        santa: '산타 할아버지가 반짝이는 응원을 보냈어요!',
+        rudolph: '빨간 코 루돌프가 트리가 정말 예쁘대요!',
+        gift: '깜짝 선물 상자에서 별빛이 터졌어요!',
+      };
+      onSurpriseEvent?.(messages[ev.kind]);
+      if (ev.kind === 'gift') {
+        eventRef.current = null;
+        nextEventAtRef.current = performance.now() / 1000 + 6;
+      }
+      return;
+    }
+
+    // 2) 트리 슬롯 터치/드래그 처리
+    const hitId = findSlotAt(e.clientX, e.clientY);
+    if (!hitId) return;
     const placedId = tree.placed[hitId];
     const slot = TREE_SLOTS.find((s) => s.id === hitId);
 
     if (placedId && slot && onMoveOrnament) {
-      canvas.setPointerCapture(e.pointerId);
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {
+        // 일부 모바일 브라우저 예외 무시
+      }
       dragRef.current = {
         pointerId: e.pointerId,
         fromSlotId: hitId,
@@ -691,7 +928,7 @@ export function TreeCanvas({
     const py = e.clientY - rect.top;
     drag.curX = px;
     drag.curY = py;
-    if (!drag.dragging && Math.hypot(px - drag.startX, py - drag.startY) >= 8) {
+    if (!drag.dragging && Math.hypot(px - drag.startX, py - drag.startY) >= 14) {
       drag.dragging = true;
     }
     if (drag.dragging) {
@@ -704,16 +941,19 @@ export function TreeCanvas({
     const drag = dragRef.current;
     const canvas = canvasRef.current;
     if (!drag || drag.pointerId !== e.pointerId) return;
-    if (canvas && canvas.hasPointerCapture(e.pointerId)) {
-      canvas.releasePointerCapture(e.pointerId);
+    try {
+      if (canvas && canvas.hasPointerCapture(e.pointerId)) {
+        canvas.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
     }
     dragRef.current = null;
     if (cancelled) return;
-    if (drag.dragging) {
-      if (drag.hoverSlotId && onMoveOrnament) {
-        onMoveOrnament(drag.fromSlotId, drag.hoverSlotId);
-      }
+    if (drag.dragging && drag.hoverSlotId && onMoveOrnament) {
+      onMoveOrnament(drag.fromSlotId, drag.hoverSlotId);
     } else {
+      // 드래그 거리가 짧거나 다른 슬롯 위에 놓지 않았으면 일반 탭 선택으로 처리
       onSelectSlot(drag.fromSlotId);
     }
   };
@@ -723,7 +963,7 @@ export function TreeCanvas({
       <canvas
         ref={canvasRef}
         className="tree-canvas"
-        style={{ touchAction: editing ? 'none' : 'pan-y' }}
+        style={{ touchAction: 'none' }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={(e) => finishPointer(e, false)}
