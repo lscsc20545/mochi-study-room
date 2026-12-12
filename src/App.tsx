@@ -1,31 +1,28 @@
 import { useEffect, useState } from 'react';
 import { actions, useGame } from './game/store';
 import { configureAudio, playSfx, startMusic, stopMusic } from './audio';
-import { formatDuration, formatNumber, levelInfo, stageOf } from './game/engine';
 import { TABS, currentTab, type Route } from './routes';
 import { HomeScreen } from './screens/HomeScreen';
 import { StudyScreen } from './screens/StudyScreen';
 import { DeckScreen } from './screens/DeckScreen';
 import { ImportScreen } from './screens/ImportScreen';
 import { QuizScreen } from './screens/QuizScreen';
-import { ShopScreen } from './screens/ShopScreen';
-import { CollectionScreen } from './screens/CollectionScreen';
-import { BattleScreen } from './screens/BattleScreen';
+import { OrnamentsScreen } from './screens/OrnamentsScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { ReportScreen } from './screens/ReportScreen';
 import { ParentScreen } from './screens/ParentScreen';
 import { ProfilesScreen } from './screens/ProfilesScreen';
 import { ToastProvider } from './components/Toast';
 import { Modal } from './components/Modal';
-import { PetPortrait } from './components/PetCanvas';
+import { OrnamentIcon } from './components/TreeCanvas';
 import { ProfileAvatar } from './components/ProfileAvatar';
-import { speciesById, PET_SPECIES } from './game/pets';
+import { ornamentById, ornamentProgressOf } from './game/tree';
 import { initCloud } from './game/cloud';
 
 function titleFor(route: Route, deckName?: string): { title: string; sub: string } {
   switch (route.name) {
     case 'home':
-      return { title: '모찌의 공부방', sub: '공부로 모찌를 키워요' };
+      return { title: '크리스마스 공부 트리', sub: '10개 맞히면 트리 장식을 얻어요' };
     case 'study':
       return { title: '공부하기', sub: '단어장을 고르고 퀴즈를 풀어요' };
     case 'deck':
@@ -33,13 +30,9 @@ function titleFor(route: Route, deckName?: string): { title: string; sub: string
     case 'import':
       return { title: '사진으로 만들기', sub: '찍은 사진을 카드로 바꿔요' };
     case 'quiz':
-      return { title: '공부 중', sub: '맞히면 모찌가 자라요' };
-    case 'shop':
-      return { title: '상점', sub: '코인으로 모찌와 방을 꾸며요' };
-    case 'collection':
-      return { title: '친구 도감', sub: '만난 친구를 모아 보세요' };
-    case 'battle':
-      return { title: '숙제 몬스터 대결', sub: '문제를 풀어서 이겨요' };
+      return { title: '공부 중', sub: '정답 10개마다 장식 1개!' };
+    case 'ornaments':
+      return { title: '장식함', sub: '모은 장식과 트리 테마를 확인해요' };
     case 'settings':
       return { title: '설정', sub: '기록과 소리를 관리해요' };
     case 'report':
@@ -64,13 +57,6 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (game.profileCount > 0) actions.catchUpOffline();
-    const id = window.setInterval(() => actions.tick(), 1000);
-    return () => window.clearInterval(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game.profileCount > 0]);
-
-  useEffect(() => {
     configureAudio({ sound: game.settings.sound, music: game.settings.music });
   }, [game.settings.sound, game.settings.music]);
 
@@ -91,12 +77,12 @@ export default function App() {
     };
   }, [game.settings.music]);
 
-  const info = levelInfo(game.pet.xp);
   const deck = route.name === 'deck' ? game.decks.find((d) => d.id === route.deckId) : undefined;
   const { title, sub } = titleFor(route, deck?.name);
   const tab = currentTab(route);
   const forceProfiles = game.profileCount === 0;
   const showTabs = route.name !== 'quiz' && !forceProfiles;
+  const progress = ornamentProgressOf(game.totalCorrect);
 
   return (
     <ToastProvider>
@@ -110,7 +96,9 @@ export default function App() {
           </div>
           {!forceProfiles && (
             <div className="row" style={{ gap: 6 }}>
-              <span className="chip gold">🪙 {formatNumber(game.coins)}</span>
+              <span className="chip gold" title="다음 장식까지 정답 진행도">
+                🎄 {progress.current}/{progress.target}
+              </span>
               <button
                 className={`profile-chip ${route.name === 'profiles' ? 'on' : ''}`}
                 onClick={() => {
@@ -120,7 +108,7 @@ export default function App() {
                 aria-label="프로필 전환"
               >
                 <ProfileAvatar emoji={game.emoji} color={game.color} size={22} />
-                <span className="tiny">Lv.{info.level}</span>
+                <span className="tiny">장식 {game.tree.earnedTotal}</span>
               </button>
             </div>
           )}
@@ -135,9 +123,7 @@ export default function App() {
           {!forceProfiles && route.name === 'quiz' && (
             <QuizScreen deckIds={route.deckIds} count={route.count} mode={route.mode} go={go} />
           )}
-          {!forceProfiles && route.name === 'shop' && <ShopScreen />}
-          {!forceProfiles && route.name === 'collection' && <CollectionScreen go={go} />}
-          {!forceProfiles && route.name === 'battle' && <BattleScreen go={go} />}
+          {!forceProfiles && route.name === 'ornaments' && <OrnamentsScreen />}
           {!forceProfiles && route.name === 'settings' && <SettingsScreen go={go} />}
           {!forceProfiles && route.name === 'report' && (
             <ReportScreen go={go} childId={route.childId} />
@@ -163,121 +149,44 @@ export default function App() {
           </nav>
         )}
 
-        {game.pendingDexReward && !forceProfiles && game.pendingPetUnlocks.length === 0 && (
-          <Modal title="도감 완성!" dismissable={false}>
-            <div className="col" style={{ alignItems: 'center', gap: 8 }}>
-              <PetPortrait
-                stage={stageOf(info.level)}
-                equipped={{ hat: 'rainbowCrown' }}
-                species={game.activeSpecies}
-                size={132}
-                happy
-              />
-              <p className="small center">
-                {PET_SPECIES.length}명의 친구를 모두 만났어요! <b>무지개 왕관</b>과 <b>300코인</b>을 받았어요.
-              </p>
-              <p className="tiny dim center">
-                무지개 왕관은 경험치 +20%를 줘요. 상점의 ‘특별한 장비’에서 바꿀 수 있어요.
-              </p>
-              <div className="row" style={{ gap: 6, width: '100%' }}>
-                <button
-                  className="btn grow"
-                  onClick={() => {
-                    playSfx('tap');
-                    actions.dismissDexReward();
-                  }}
-                >
-                  닫기
-                </button>
-                <button
-                  className="btn primary grow"
-                  onClick={() => {
-                    playSfx('pop');
-                    actions.dismissDexReward();
-                    go({ name: 'collection' });
-                  }}
-                >
-                  도감 보기
-                </button>
-              </div>
-            </div>
-          </Modal>
-        )}
-
-        {game.pendingPetUnlocks.length > 0 && !forceProfiles && route.name !== 'quiz' && (() => {
-          const pet = speciesById(game.pendingPetUnlocks[0].speciesId);
+        {game.pendingOrnamentUnlocks.length > 0 && !forceProfiles && route.name !== 'quiz' && (() => {
+          const item = game.pendingOrnamentUnlocks[0];
+          const def = ornamentById(item.ornamentId);
+          if (!def) return null;
           return (
-            <Modal title="새 친구를 만났어요!" dismissable={false}>
-              <div className="col" style={{ alignItems: 'center', gap: 8 }}>
-                <PetPortrait stage={stageOf(info.level)} equipped={{}} species={pet.id} size={132} happy />
-                <span className="small bold">
-                  {pet.name} · {pet.kind}
-                </span>
-                <p className="small dim center">{pet.personality}</p>
-                <p className="small center" style={{ color: 'var(--mint)' }}>
-                  “{pet.quote}”
+            <Modal title="새 트리 장식을 얻었어요!" dismissable={false}>
+              <div className="col" style={{ alignItems: 'center', gap: 10 }}>
+                <OrnamentIcon ornamentId={def.id} size={96} />
+                <div className="bold">{def.name}</div>
+                <p className="small dim center">{def.desc}</p>
+                <p className="tiny center" style={{ color: 'var(--mint)' }}>
+                  정답 10개를 모아 {item.totalEarned}번째 장식을 얻었어요!
                 </p>
                 <div className="row" style={{ gap: 6, width: '100%' }}>
                   <button
                     className="btn grow"
                     onClick={() => {
                       playSfx('tap');
-                      actions.dismissPetUnlock();
+                      actions.dismissOrnamentUnlock();
                     }}
                   >
-                    나중에
+                    닫기
                   </button>
                   <button
                     className="btn primary grow"
                     onClick={() => {
                       playSfx('pop');
-                      actions.dismissPetUnlock();
-                      go({ name: 'collection' });
+                      actions.dismissOrnamentUnlock();
+                      go({ name: 'home' });
                     }}
                   >
-                    도감에서 보기
+                    트리 꾸미러 가기
                   </button>
                 </div>
               </div>
             </Modal>
           );
         })()}
-
-        {game.pendingOffline && !forceProfiles && (
-          <Modal title="모찌가 기다렸어요!" dismissable={false}>
-            <div className="col" style={{ alignItems: 'center', gap: 8 }}>
-              <PetPortrait
-                stage={stageOf(info.level)}
-                equipped={game.equipped}
-                size={112}
-                happy
-                mood={game.pet.satiety < 20 ? 'hungry' : 'normal'}
-              />
-              <p className="small center">
-                {formatDuration(game.pendingOffline.seconds)} 동안 혼자서 놀았어요
-              </p>
-              <div className="reward-grid" style={{ width: '100%' }}>
-                <div className="reward-box">
-                  <span className="tiny dim">코인</span>
-                  <span className="value">+{formatNumber(game.pendingOffline.coins)}</span>
-                </div>
-                <div className="reward-box">
-                  <span className="tiny dim">경험치</span>
-                  <span className="value">+{formatNumber(game.pendingOffline.xp)}</span>
-                </div>
-              </div>
-              <button
-                className="btn primary big"
-                onClick={() => {
-                  playSfx('coin');
-                  actions.dismissOffline();
-                }}
-              >
-                받기
-              </button>
-            </div>
-          </Modal>
-        )}
       </div>
     </ToastProvider>
   );

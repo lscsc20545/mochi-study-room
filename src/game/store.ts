@@ -4,6 +4,15 @@ import { PET_SPECIES, isPetUnlocked } from './pets';
 import { ENEMIES, battleReward } from './battle';
 import { presetById } from './presets';
 import {
+  ORNAMENT_STEP,
+  TREE_SLOTS,
+  availableCountOf,
+  emptyTree,
+  ornamentById,
+  ornamentForEarnIndex,
+  slotById,
+} from './tree';
+import {
   REWARD,
   advanceIdle,
   daysBetween,
@@ -22,12 +31,15 @@ import type {
   FoodId,
   GameState,
   OfflineGain,
+  OrnamentUnlock,
   PetUnlock,
   Profile,
   RoomTheme,
   SaveFile,
   Settings,
   Slot,
+  TreeState,
+  TreeTheme,
 } from './types';
 
 const KEY = 'mochi-study-room:v2';
@@ -107,6 +119,7 @@ export function emptyProfile(name = '모찌', emoji = '🐣', color: Profile['co
     unlockedPets: ['mochi'],
     bonds: {},
     dexRewarded: false,
+    tree: emptyTree(`${name}의 트리`),
   };
 }
 
@@ -138,6 +151,29 @@ function normalizeDaily(daily: Partial<DailyState> | undefined): DailyState {
     treatsGiven: daily.treatsGiven ?? 0,
     reviewedCorrect: daily.reviewedCorrect ?? 0,
     missionsClaimed: Array.isArray(daily.missionsClaimed) ? daily.missionsClaimed : [],
+  };
+}
+
+function normalizeTree(raw: Partial<TreeState> | undefined, totalCorrect: number, name: string): TreeState {
+  const base = emptyTree(`${name}의 트리`);
+  const inventory: Record<string, number> = { ...(raw?.inventory ?? {}) };
+  const placed: Record<string, string> = { ...(raw?.placed ?? {}) };
+  let earnedTotal = typeof raw?.earnedTotal === 'number' ? raw.earnedTotal : 0;
+  const expectedEarned = Math.floor(Math.max(0, totalCorrect) / ORNAMENT_STEP);
+  // 기존에 이미 문제를 풀었던 기록이 있다면 10개당 1개씩 소급 지급합니다.
+  while (earnedTotal < expectedEarned) {
+    const def = ornamentForEarnIndex(earnedTotal);
+    inventory[def.id] = (inventory[def.id] ?? 0) + 1;
+    earnedTotal += 1;
+  }
+  const theme: TreeTheme =
+    raw?.theme === 'snowy' || raw?.theme === 'cozy' || raw?.theme === 'aurora' ? raw.theme : 'midnight';
+  return {
+    inventory,
+    placed,
+    earnedTotal,
+    theme,
+    name: raw?.name ?? base.name,
   };
 }
 
@@ -187,6 +223,7 @@ function normalizeProfile(raw: Partial<Profile>): Profile {
     unlockedPets: Array.from(new Set(['mochi', ...(raw.unlockedPets ?? [])])),
     bonds: raw.bonds ?? {},
     dexRewarded: raw.dexRewarded ?? false,
+    tree: normalizeTree(raw.tree, raw.totalCorrect ?? raw.stats?.correct ?? 0, (raw.name ?? base.name).slice(0, 12) || '모찌'),
   };
 }
 
@@ -263,6 +300,7 @@ let save: SaveFile = load();
 let pendingOffline: OfflineGain | undefined;
 let pendingPetUnlocks: PetUnlock[] = [];
 let pendingDexReward = false;
+let pendingOrnamentUnlocks: OrnamentUnlock[] = [];
 let version = 0;
 
 // 이전 저장/마이그레이션 데이터가 이미 조건을 채웠다면 바로 반영합니다.
@@ -287,6 +325,7 @@ function buildView(): GameState {
     pendingOffline,
     pendingPetUnlocks,
     pendingDexReward,
+    pendingOrnamentUnlocks,
     profileCount: save.profiles.length,
   };
 }
@@ -404,6 +443,8 @@ export interface AnswerResult {
   stageBefore: number;
   stageAfter: number;
   reviewed: boolean;
+  /** 이번 정답으로 10개 누적 달성 시 획득한 장식 id */
+  unlockedOrnamentId?: string;
 }
 
 export interface SessionSummary {
@@ -476,6 +517,7 @@ export const actions = {
         ? { seconds: res.seconds, coins: res.coins, xp: res.xp }
         : undefined;
     pendingPetUnlocks = [];
+    pendingOrnamentUnlocks = [];
     evaluateUnlocks(target);
     commit();
   },
@@ -519,6 +561,7 @@ export const actions = {
     let coins = 0;
     let xp = 0;
     let reviewed = false;
+    let unlockedOrnamentId: string | undefined;
     const perk = perkOf(profile.equipped);
 
     for (const deck of profile.decks) {
@@ -546,6 +589,18 @@ export const actions = {
       profile.coins += coins;
       addXp(profile, xp);
       profile.bonds[profile.activeSpecies] = (profile.bonds[profile.activeSpecies] ?? 0) + 1;
+      // 정답 누적 10개마다 트리 장식 1개 지급
+      const targetEarned = Math.floor(profile.totalCorrect / ORNAMENT_STEP);
+      while (profile.tree.earnedTotal < targetEarned) {
+        const def = ornamentForEarnIndex(profile.tree.earnedTotal);
+        profile.tree.inventory[def.id] = (profile.tree.inventory[def.id] ?? 0) + 1;
+        profile.tree.earnedTotal += 1;
+        unlockedOrnamentId = def.id;
+        pendingOrnamentUnlocks.push({
+          ornamentId: def.id,
+          totalEarned: profile.tree.earnedTotal,
+        });
+      }
     }
     profile.stats.daily.answered += 1;
     if (correct) profile.stats.daily.correct += 1;
@@ -574,6 +629,7 @@ export const actions = {
       stageBefore,
       stageAfter,
       reviewed,
+      unlockedOrnamentId,
     };
   },
 
@@ -899,8 +955,76 @@ export const actions = {
     pendingOffline = undefined;
     pendingPetUnlocks = [];
     pendingDexReward = false;
+    pendingOrnamentUnlocks = [];
     commit();
     saveNow();
+  },
+
+  placeOrnament(slotId: string, ornamentId: string): boolean {
+    const profile = activeProfile();
+    if (!profile) return false;
+    const slot = slotById(slotId);
+    const def = ornamentById(ornamentId);
+    if (!slot || !def || slot.kind !== def.kind) return false;
+    // 이미 같은 슬롯에 같은 장식이 있으면 그대로 둠
+    if (profile.tree.placed[slotId] === ornamentId) return true;
+    // 다른 슬롯에서 사용 중인 수량을 제외한 남은 수량 확인
+    const prevInSlot = profile.tree.placed[slotId];
+    if (prevInSlot) delete profile.tree.placed[slotId];
+    const avail = availableCountOf(profile.tree, ornamentId);
+    if (avail <= 0) {
+      if (prevInSlot) profile.tree.placed[slotId] = prevInSlot;
+      return false;
+    }
+    profile.tree.placed[slotId] = ornamentId;
+    commit();
+    return true;
+  },
+
+  removeOrnament(slotId: string): void {
+    const profile = activeProfile();
+    if (!profile || !profile.tree.placed[slotId]) return;
+    delete profile.tree.placed[slotId];
+    commit();
+  },
+
+  autoDecorateTree(): number {
+    const profile = activeProfile();
+    if (!profile) return 0;
+    let added = 0;
+    for (const slot of TREE_SLOTS) {
+      if (profile.tree.placed[slot.id]) continue;
+      // 해당 슬롯 종류에 맞는 보유 장식 중 남은 것을 찾음
+      const candidate = Object.keys(profile.tree.inventory).find((id) => {
+        const def = ornamentById(id);
+        return def && def.kind === slot.kind && availableCountOf(profile.tree, id) > 0;
+      });
+      if (candidate) {
+        profile.tree.placed[slot.id] = candidate;
+        added += 1;
+      }
+    }
+    if (added > 0) commit();
+    return added;
+  },
+
+  clearTree(): void {
+    const profile = activeProfile();
+    if (!profile) return;
+    profile.tree.placed = {};
+    commit();
+  },
+
+  setTreeTheme(theme: TreeTheme): void {
+    const profile = activeProfile();
+    if (!profile) return;
+    profile.tree.theme = theme;
+    commit();
+  },
+
+  dismissOrnamentUnlock(): void {
+    pendingOrnamentUnlocks = pendingOrnamentUnlocks.slice(1);
+    commit();
   },
 
   exportJson(): string {

@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { actions, useGame } from '../game/store';
 import { buildSession, isCorrect, type Question, type QuizMode } from '../game/quiz';
-import { formatNumber, levelInfo, stageOf } from '../game/engine';
+import { levelInfo, stageOf } from '../game/engine';
+import { ornamentById, ornamentProgressOf } from '../game/tree';
 import type { AnswerResult, SessionSummary } from '../game/store';
 import { haptic, playSfx } from '../audio';
+import { OrnamentIcon } from '../components/TreeCanvas';
 import { PetPortrait } from '../components/PetCanvas';
 import { Modal } from '../components/Modal';
 import type { Route } from '../routes';
@@ -30,6 +32,7 @@ function QuizRunner({ deckIds, count, mode = 'normal', go, onRestart }: RunnerPr
   const [summary, setSummary] = useState<SessionSummary | null>(null);
   const [levelUp, setLevelUp] = useState<AnswerResult | null>(null);
   const [celebrate, setCelebrate] = useState<number | null>(null);
+  const [earnedInSession, setEarnedInSession] = useState<string[]>([]);
   const [confirmExit, setConfirmExit] = useState(false);
   const timerRef = useRef<number | null>(null);
 
@@ -105,13 +108,9 @@ function QuizRunner({ deckIds, count, mode = 'normal', go, onRestart }: RunnerPr
     setBestCombo(nextBest);
     if (ok) {
       haptic(12);
-      if (res.stages > 0) {
+      if (res.unlockedOrnamentId) {
         playSfx('levelup');
-        setLevelUp(res);
-        setCelebrate(res.stageAfter);
-      } else if (res.levels > 0) {
-        playSfx('levelup');
-        setLevelUp(res);
+        setEarnedInSession((prev) => [...prev, res.unlockedOrnamentId!]);
       } else {
         playSfx('correct');
       }
@@ -119,16 +118,24 @@ function QuizRunner({ deckIds, count, mode = 'normal', go, onRestart }: RunnerPr
       haptic(35);
       playSfx('wrong');
     }
-    const wait = res.stages > 0 ? 2400 : ok ? 950 : 1600;
+    const wait = res.unlockedOrnamentId ? 1300 : ok ? 950 : 1600;
     timerRef.current = window.setTimeout(() => advance(nextCorrect, nextBest, nextCombo), wait);
   };
 
   if (summary) {
-    const stageChanged = summary.stageAfter > summary.stageBefore;
+    const progress = ornamentProgressOf(game.totalCorrect);
     return (
       <div className="screen">
-      <div className="panel center">
-          <PetPortrait stage={stageOf(summary.levelAfter)} equipped={game.equipped} size={130} happy />
+        <div className="panel center">
+          {earnedInSession.length > 0 ? (
+            <div className="row" style={{ justifyContent: 'center', gap: 8, flexWrap: 'wrap' }}>
+              {earnedInSession.map((id, i) => (
+                <OrnamentIcon key={`${id}-${i}`} ornamentId={id} size={76} />
+              ))}
+            </div>
+          ) : (
+            <div style={{ fontSize: 44 }}>🎄</div>
+          )}
           <h2 style={{ marginTop: 6 }}>
             {summary.correct} / {summary.total} 문제 정답!
           </h2>
@@ -138,41 +145,35 @@ function QuizRunner({ deckIds, count, mode = 'normal', go, onRestart }: RunnerPr
           </p>
         </div>
 
-        <div className="reward-grid">
-          <div className="reward-box">
-            <span className="tiny dim">코인</span>
-            <span className="value">{summary.coins > 0 ? `+${formatNumber(summary.coins)}` : '—'}</span>
+        {earnedInSession.length > 0 ? (
+          <div className="panel flat center gold small">
+            새 트리 장식 {earnedInSession.length}개를 얻었어요! (
+            {earnedInSession.map((id) => ornamentById(id)?.name ?? '장식').join(', ')})
           </div>
-          <div className="reward-box">
-            <span className="tiny dim">경험치</span>
-            <span className="value">+{formatNumber(summary.xp)}</span>
-          </div>
-        </div>
-
-        {!summary.perfect && summary.total < 4 && (
-          <div className="panel flat center tiny dim">
-            4문제 이상 세션을 전부 맞히면 코인 보너스가 있어요!
+        ) : (
+          <div className="panel flat">
+            <div className="row between tiny">
+              <span className="bold">다음 트리 장식까지 정답 {progress.remaining}개</span>
+              <span className="dim">
+                {progress.current} / {progress.target}
+              </span>
+            </div>
+            <div className="bar" style={{ marginTop: 6 }}>
+              <div className="bar-fill" style={{ width: `${progress.ratio * 100}%` }} />
+            </div>
           </div>
         )}
 
-        {summary.perfect && <div className="panel flat center gold small">🏆 전부 맞혔어요! 보너스 획득</div>}
+        {summary.perfect && <div className="panel flat center gold small">전부 맞혔어요! 대단해요</div>}
         {summary.dailyGoal && (
-          <div className="panel flat center mint small">🎯 오늘의 목표 달성! 연속 {game.stats.dayStreak}일</div>
-        )}
-        {stageChanged && (
-          <div className="panel flat center small">
-            ✨ {game.pet.name}가 <span className="mint bold">진화</span>했어요! 모찌방에서 확인해 보세요.
-          </div>
-        )}
-        {!stageChanged && summary.levelAfter > summary.levelBefore && (
-          <div className="panel flat center small">⬆️ 레벨 {summary.levelAfter} 달성!</div>
+          <div className="panel flat center mint small">오늘의 목표 달성! 연속 {game.stats.dayStreak}일</div>
         )}
 
         <button className="btn primary big" onClick={onRestart}>
-          🔁 한 번 더 공부하기
+          한 번 더 공부하기
         </button>
         <button className="btn big" onClick={() => go({ name: 'home' })}>
-          🏠 모찌방으로
+          트리 꾸미러 가기
         </button>
       </div>
     );

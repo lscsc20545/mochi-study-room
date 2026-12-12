@@ -1,6 +1,25 @@
 export type CardType = 'word' | 'sentence' | 'math';
 export type Slot = 'hat' | 'face' | 'neck' | 'back';
 export type RoomTheme = 'night' | 'day' | 'sakura' | 'star';
+export type TreeTheme = 'midnight' | 'snowy' | 'cozy' | 'aurora';
+
+export interface TreeState {
+  /** 보유 장식 수량 (ornamentId -> count) */
+  inventory: Record<string, number>;
+  /** 슬롯별 배치된 장식 (slotId -> ornamentId) */
+  placed: Record<string, string>;
+  /** 정답 누적으로 획득한 총 장식 수 */
+  earnedTotal: number;
+  /** 트리 배경 테마 */
+  theme: TreeTheme;
+  /** 트리 이름 */
+  name?: string;
+}
+
+export interface OrnamentUnlock {
+  ornamentId: string;
+  totalEarned: number;
+}
 
 export interface Card {
   id: string;
@@ -138,6 +157,8 @@ export interface Profile {
   bonds: Record<string, number>;
   /** 도감 완성 보상을 받았는지 */
   dexRewarded?: boolean;
+  /** 크리스마스 트리 꾸미기 상태 */
+  tree: TreeState;
 }
 
 /** 기기에 저장되는 전체 파일 (여러 아이 + 기기 공통 설정) */
@@ -159,6 +180,8 @@ export interface GameState extends Profile {
   pendingPetUnlocks: PetUnlock[];
   /** 도감 완성 보상 알림 */
   pendingDexReward: boolean;
+  /** 새로 획득한 트리 장식 알림 */
+  pendingOrnamentUnlocks: OrnamentUnlock[];
   profileCount: number;
 }
 

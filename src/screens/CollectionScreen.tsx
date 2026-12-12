@@ -70,7 +70,7 @@ export function CollectionScreen({ go }: { go: (r: Route) => void }) {
           style={{ marginTop: 8 }}
           onClick={() => {
             playSfx('open');
-            go({ name: 'battle' });
+            go({ name: 'home' });
           }}
         >
           ⚔️ 숙제 몬스터와 대결하기
@@ -208,7 +208,7 @@ export function CollectionScreen({ go }: { go: (r: Route) => void }) {
                 onClick={() => {
                   actions.setSpecies(detail.id);
                   setSelected(null);
-                  go({ name: 'battle' });
+                  go({ name: 'home' });
                 }}
               >
                 ⚔️ 이 친구로 대결하기

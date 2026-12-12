@@ -1433,3 +1433,81 @@ select.input {
 .report-chart.mini .tiny {
   font-size: 10px;
 }
+
+/* ===== Christmas Tree Canvas & Ornament UI ===== */
+.tree-stage-wrap {
+  position: relative;
+  width: 100%;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 2px solid var(--line, #2a3350);
+  background: #0b132b;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
+}
+
+.tree-canvas {
+  width: 100%;
+  height: 340px;
+  display: block;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.tree-badge-top {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.ornament-tray {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 8px;
+}
+
+.ornament-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 6px;
+  border-radius: 12px;
+  border: 1.5px solid var(--line, #2a3350);
+  background: rgba(255, 255, 255, 0.04);
+  color: inherit;
+  cursor: pointer;
+}
+
+.ornament-chip.active {
+  border-color: #fde047;
+  background: rgba(253, 224, 71, 0.14);
+}
+
+.ornament-chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ornament-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ornament-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 6px;
+  text-align: center;
+}
+
+.ornament-card.locked {
+  opacity: 0.65;
+}

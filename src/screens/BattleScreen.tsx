@@ -464,7 +464,7 @@ export function BattleScreen({ go }: { go: (r: Route) => void }) {
             <button className="btn grow" onClick={() => setPhase('select')}>
               다시 도전
             </button>
-            <button className="btn grow primary" onClick={() => go({ name: 'collection' })}>
+            <button className="btn grow primary" onClick={() => go({ name: 'home' })}>
               도감 보기
             </button>
           </div>
