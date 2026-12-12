@@ -21,6 +21,7 @@ export function HomeScreen({ go }: { go: (r: Route) => void }) {
   const notify = useToast();
   const [editing, setEditing] = useState(false);
   const [selectedSlotId, setSelectedSlotId] = useState<string | null>(null);
+  const [selectedOrnamentId, setSelectedOrnamentId] = useState<string | null>(null);
 
   const tree = game.tree;
   const placedCount = placedCountOf(tree);
@@ -33,34 +34,97 @@ export function HomeScreen({ go }: { go: (r: Route) => void }) {
 
   const selectedSlot = selectedSlotId ? slotById(selectedSlotId) : undefined;
   const placedInSelected = selectedSlotId ? tree.placed[selectedSlotId] : undefined;
+  const selectedOrnamentDef = selectedOrnamentId ? ornamentById(selectedOrnamentId) : undefined;
 
-  const matchingOrnaments = selectedSlot
-    ? ORNAMENTS.filter(
-        (o) =>
-          o.kind === selectedSlot.kind &&
-          ((tree.inventory[o.id] ?? 0) > 0),
-      )
-    : [];
+  const ownedOrnaments = ORNAMENTS.filter((o) => (tree.inventory[o.id] ?? 0) > 0);
+  const visibleOrnaments = selectedSlot
+    ? ownedOrnaments.filter((o) => o.kind === selectedSlot.kind)
+    : ownedOrnaments;
 
   const totalUnplaced = ORNAMENTS.reduce((sum, o) => sum + availableCountOf(tree, o.id), 0);
 
+  const handleMoveOrnament = (fromSlotId: string, toSlotId: string) => {
+    const ok = actions.moveOrnament(fromSlotId, toSlotId);
+    if (!ok) return;
+    playSfx('pop');
+    haptic(14);
+    setSelectedSlotId(toSlotId);
+    setSelectedOrnamentId(null);
+    notify('장식 위치를 옮겼어요!');
+  };
+
   const handleSelectSlot = (slotId: string) => {
-    playSfx('tap');
+    const targetSlot = slotById(slotId);
+    if (!targetSlot) return;
     setEditing(true);
+
+    // 1) 트레이에서 장식을 먼저 선택한 상태라면 바로 이 자리에 부착
+    if (selectedOrnamentId && selectedOrnamentDef) {
+      if (selectedOrnamentDef.kind !== targetSlot.kind) {
+        playSfx('tap');
+        const kindName =
+          selectedOrnamentDef.kind === 'top'
+            ? '꼭대기 자리'
+            : selectedOrnamentDef.kind === 'base'
+              ? '트리 아래 선물 자리'
+              : '가지 자리';
+        notify(`${selectedOrnamentDef.name}은(는) ${kindName}에 달 수 있어요.`);
+        return;
+      }
+      const ok = actions.placeOrnament(slotId, selectedOrnamentId);
+      if (ok) {
+        playSfx('pop');
+        haptic(12);
+        notify(`${selectedOrnamentDef.name}을(를) 달았어요!`);
+        if (availableCountOf(actions ? game.tree : tree, selectedOrnamentId) <= 1) {
+          setSelectedOrnamentId(null);
+        }
+        setSelectedSlotId(slotId);
+        return;
+      }
+    }
+
+    // 2) 이미 장식이 달린 자리를 선택한 상태에서 같은 종류의 다른 자리를 탭하면 이동/교체
+    if (selectedSlotId && selectedSlotId !== slotId && tree.placed[selectedSlotId]) {
+      const fromSlot = slotById(selectedSlotId);
+      if (fromSlot && fromSlot.kind === targetSlot.kind) {
+        handleMoveOrnament(selectedSlotId, slotId);
+        return;
+      }
+    }
+
+    // 3) 일반 슬롯 선택/해제
+    playSfx('tap');
+    setSelectedOrnamentId(null);
     setSelectedSlotId((prev) => (prev === slotId ? null : slotId));
   };
 
-  const handlePlace = (ornamentId: string) => {
-    if (!selectedSlotId) return;
-    const ok = actions.placeOrnament(selectedSlotId, ornamentId);
-    if (!ok) {
-      notify('남은 장식이 없어요. 문제를 더 풀어서 얻어 볼까요?');
+  const handlePickOrnament = (ornamentId: string) => {
+    const def = ornamentById(ornamentId);
+    if (!def) return;
+
+    // 이미 자리가 선택되어 있고 종류가 맞으면 바로 부착
+    if (selectedSlotId && selectedSlot && selectedSlot.kind === def.kind) {
+      const ok = actions.placeOrnament(selectedSlotId, ornamentId);
+      if (!ok) {
+        notify('남은 장식이 없어요. 다른 자리에서 빼거나 문제를 더 풀어 보세요.');
+        return;
+      }
+      playSfx('pop');
+      haptic(12);
+      notify(`${def.name}을(를) 트리에 달았어요!`);
+      setSelectedOrnamentId(null);
       return;
     }
-    const def = ornamentById(ornamentId);
-    playSfx('pop');
-    haptic(12);
-    notify(`${def?.name ?? '장식'}을(를) 트리에 달았어요!`);
+
+    // 자리가 선택되지 않았으면 장식을 먼저 선택 (이제 반짝이는 자리를 탭하면 부착됨)
+    if (availableCountOf(tree, ornamentId) <= 0) {
+      notify('이미 모두 사용 중인 장식이에요. 트리의 장식을 끌어 위치를 옮길 수 있어요.');
+      return;
+    }
+    playSfx('tap');
+    setSelectedSlotId(null);
+    setSelectedOrnamentId((prev) => (prev === ornamentId ? null : ornamentId));
   };
 
   const handleRemove = () => {
@@ -87,7 +151,9 @@ export function HomeScreen({ go }: { go: (r: Route) => void }) {
         tree={tree}
         editing={editing}
         selectedSlotId={selectedSlotId}
+        selectedOrnamentId={selectedOrnamentId}
         onSelectSlot={handleSelectSlot}
+        onMoveOrnament={handleMoveOrnament}
         stageLabel={`Lv.${stageInfo.stage + 1} ${stageInfo.name}`}
         placedCount={placedCount}
       />
@@ -127,7 +193,10 @@ export function HomeScreen({ go }: { go: (r: Route) => void }) {
           onClick={() => {
             playSfx('tap');
             setEditing((v) => {
-              if (v) setSelectedSlotId(null);
+              if (v) {
+                setSelectedSlotId(null);
+                setSelectedOrnamentId(null);
+              }
               return !v;
             });
           }}
@@ -144,63 +213,74 @@ export function HomeScreen({ go }: { go: (r: Route) => void }) {
 
       {editing && (
         <div className="panel tight">
-          {!selectedSlot ? (
-            <div className="tiny dim center" style={{ padding: '6px 0' }}>
-              트리 위의 <b>+</b> 자리나 장식을 터치해 꾸며 보세요.
-              {placedCount > 0 && (
-                <div style={{ marginTop: 8 }}>
-                  <button
-                    className="btn sm ghost"
-                    onClick={() => {
-                      actions.clearTree();
-                      playSfx('tap');
-                      notify('모든 장식을 장식함으로 되돌렸어요.');
-                    }}
-                  >
-                    장식 모두 빼기
-                  </button>
-                </div>
-              )}
+          <div className="col" style={{ gap: 8 }}>
+            <div className="row between" style={{ alignItems: 'center', gap: 6 }}>
+              <span className="small bold">
+                {selectedOrnamentDef
+                  ? `${selectedOrnamentDef.name} 선택됨 · 반짝이는 자리를 탭하세요`
+                  : selectedSlot
+                    ? `${selectedSlot.label} 자리${placedInSelected ? ' (다른 자리를 탭하면 이동)' : ''}`
+                    : '장식을 고르거나, 달린 장식을 끌어 옮겨 보세요'}
+              </span>
+              {placedInSelected ? (
+                <button className="btn sm ghost" onClick={handleRemove}>
+                  빼기
+                </button>
+              ) : selectedSlotId || selectedOrnamentId ? (
+                <button
+                  className="btn sm ghost"
+                  onClick={() => {
+                    setSelectedSlotId(null);
+                    setSelectedOrnamentId(null);
+                  }}
+                >
+                  선택 해제
+                </button>
+              ) : placedCount > 0 ? (
+                <button
+                  className="btn sm ghost"
+                  onClick={() => {
+                    actions.clearTree();
+                    setSelectedSlotId(null);
+                    setSelectedOrnamentId(null);
+                    playSfx('tap');
+                    notify('모든 장식을 장식함으로 되돌렸어요.');
+                  }}
+                >
+                  모두 빼기
+                </button>
+              ) : null}
             </div>
-          ) : (
-            <div className="col" style={{ gap: 8 }}>
-              <div className="row between">
-                <span className="small bold">
-                  {selectedSlot.label} 자리 ({selectedSlot.kind === 'top' ? '꼭대기 전용' : selectedSlot.kind === 'base' ? '선물 자리' : '가지 장식'})
-                </span>
-                {placedInSelected && (
-                  <button className="btn sm ghost" onClick={handleRemove}>
-                    빼기
-                  </button>
-                )}
-              </div>
 
-              {matchingOrnaments.length === 0 ? (
-                <div className="tiny dim">
-                  이 자리에 달 수 있는 장식이 아직 없어요. 문제를 10개 맞혀 새 장식을 얻어 보세요!
-                </div>
-              ) : (
-                <div className="ornament-tray">
-                  {matchingOrnaments.map((o) => {
-                    const avail = availableCountOf(tree, o.id);
-                    const isHere = placedInSelected === o.id;
-                    return (
-                      <button
-                        key={o.id}
-                        className={`ornament-chip ${isHere ? 'active' : ''}`}
-                        disabled={!isHere && avail <= 0}
-                        onClick={() => handlePlace(o.id)}
-                      >
-                        <OrnamentIcon ornamentId={o.id} size={36} />
-                        <span className="tiny">{o.name}</span>
-                        <span className="tiny dim">{isHere ? '장착 중' : `남음 ${avail}`}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
+            {visibleOrnaments.length === 0 ? (
+              <div className="tiny dim">
+                {selectedSlot
+                  ? '이 자리에 달 수 있는 장식이 아직 없어요. 문제를 10개 맞혀 새 장식을 얻어 보세요!'
+                  : '보유한 장식이 아직 없어요. 문제를 10개 맞히면 첫 장식을 얻어요!'}
+              </div>
+            ) : (
+              <div className="ornament-tray">
+                {visibleOrnaments.map((o) => {
+                  const avail = availableCountOf(tree, o.id);
+                  const isHere = placedInSelected === o.id;
+                  const isPicked = selectedOrnamentId === o.id;
+                  return (
+                    <button
+                      key={o.id}
+                      className={`ornament-chip ${isHere || isPicked ? 'active' : ''}`}
+                      onClick={() => handlePickOrnament(o.id)}
+                    >
+                      <OrnamentIcon ornamentId={o.id} size={36} />
+                      <span className="tiny">{o.name}</span>
+                      <span className="tiny dim">
+                        {isHere ? '장착 중' : isPicked ? '선택됨' : `남음 ${avail}`}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       )}
 

@@ -329,22 +329,40 @@ interface TreeCanvasProps {
   tree: TreeState;
   editing: boolean;
   selectedSlotId: string | null;
+  selectedOrnamentId?: string | null;
   onSelectSlot: (slotId: string) => void;
+  onMoveOrnament?: (fromSlotId: string, toSlotId: string) => void;
   stageLabel: string;
   placedCount: number;
+}
+
+interface DragState {
+  pointerId: number;
+  fromSlotId: string;
+  ornamentId: string;
+  kind: 'top' | 'branch' | 'base';
+  startX: number;
+  startY: number;
+  curX: number;
+  curY: number;
+  dragging: boolean;
+  hoverSlotId: string | null;
 }
 
 export function TreeCanvas({
   tree,
   editing,
   selectedSlotId,
+  selectedOrnamentId = null,
   onSelectSlot,
+  onMoveOrnament,
   stageLabel,
   placedCount,
 }: TreeCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const stateRef = useRef({ tree, editing, selectedSlotId });
-  stateRef.current = { tree, editing, selectedSlotId };
+  const dragRef = useRef<DragState | null>(null);
+  const stateRef = useRef({ tree, editing, selectedSlotId, selectedOrnamentId });
+  stateRef.current = { tree, editing, selectedSlotId, selectedOrnamentId };
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -368,7 +386,9 @@ export function TreeCanvas({
 
     const render = (now: number) => {
       const t = now / 1000;
-      const { tree: curTree, editing: isEdit, selectedSlotId: selId } = stateRef.current;
+      const { tree: curTree, editing: isEdit, selectedSlotId: selId, selectedOrnamentId: selOrnId } = stateRef.current;
+      const drag = dragRef.current;
+      const selOrnDef = selOrnId ? ornamentById(selOrnId) : undefined;
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const rect = canvas.getBoundingClientRect();
       const w = Math.max(280, Math.round(rect.width));
@@ -524,31 +544,45 @@ export function TreeCanvas({
 
       // 7. 슬롯 및 배치된 장식 그리기
       const baseR = Math.max(12, Math.min(18, w * 0.044));
+      const highlightKind = drag?.dragging
+        ? drag.kind
+        : selOrnDef?.kind ?? (selId && curTree.placed[selId] ? TREE_SLOTS.find((s) => s.id === selId)?.kind : undefined);
+
       for (const slot of TREE_SLOTS) {
         const sx = slot.x * w;
         const sy = slot.y * h;
         const ornamentId = curTree.placed[slot.id];
         const isSelected = selId === slot.id;
+        const isDragSource = drag?.dragging && drag.fromSlotId === slot.id;
+        const isDragHover = drag?.dragging && drag.hoverSlotId === slot.id;
+        const isValidTarget = Boolean(highlightKind && slot.kind === highlightKind && slot.id !== selId && !isDragSource);
 
-        if (isEdit || isSelected) {
+        if (isEdit || isSelected || drag?.dragging) {
           ctx.save();
           ctx.beginPath();
-          ctx.arc(sx, sy, baseR * 1.15, 0, Math.PI * 2);
-          if (isSelected) {
-            ctx.fillStyle = 'rgba(253, 224, 71, 0.25)';
+          ctx.arc(sx, sy, baseR * 1.2, 0, Math.PI * 2);
+          if (isDragHover || isSelected) {
+            ctx.fillStyle = 'rgba(253, 224, 71, 0.32)';
             ctx.fill();
             ctx.strokeStyle = '#fde047';
-            ctx.lineWidth = 2.5;
+            ctx.lineWidth = 2.6;
+            ctx.stroke();
+          } else if (isValidTarget) {
+            const pulse = 0.45 + 0.35 * Math.sin(t * 5);
+            ctx.fillStyle = `rgba(94, 234, 212, ${(pulse * 0.28).toFixed(2)})`;
+            ctx.fill();
+            ctx.strokeStyle = `rgba(94, 234, 212, ${pulse.toFixed(2)})`;
+            ctx.lineWidth = 2;
             ctx.stroke();
           } else if (!ornamentId) {
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.09)';
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
             ctx.fill();
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.48)';
             ctx.setLineDash([4, 3]);
             ctx.lineWidth = 1.4;
             ctx.stroke();
             ctx.setLineDash([]);
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
             ctx.font = 'bold 13px sans-serif';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
@@ -557,12 +591,23 @@ export function TreeCanvas({
           ctx.restore();
         }
 
-        if (ornamentId) {
+        if (ornamentId && !isDragSource) {
           const def = ornamentById(ornamentId);
           if (def) {
             const r = slot.kind === 'top' ? baseR * 1.18 : slot.kind === 'base' ? baseR * 1.1 : baseR * 0.95;
             drawOrnament(ctx, def, sx, sy, r, t, false);
           }
+        }
+      }
+
+      // 드래그 중인 장식을 손가락/커서 위치에 표시
+      if (drag?.dragging) {
+        const def = ornamentById(drag.ornamentId);
+        if (def) {
+          ctx.save();
+          ctx.globalAlpha = 0.92;
+          drawOrnament(ctx, def, drag.curX, drag.curY, baseR * 1.25, t, false);
+          ctx.restore();
         }
       }
 
@@ -585,23 +630,92 @@ export function TreeCanvas({
     return () => window.cancelAnimationFrame(raf);
   }, []);
 
-  const handleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const findSlotAt = (clientX: number, clientY: number, kindFilter?: 'top' | 'branch' | 'base') => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas) return null;
     const rect = canvas.getBoundingClientRect();
-    const nx = (e.clientX - rect.left) / rect.width;
-    const ny = (e.clientY - rect.top) / rect.height;
+    const px = clientX - rect.left;
+    const py = clientY - rect.top;
 
     let bestId: string | null = null;
-    let bestDist = 0.095;
+    let bestDist = 34; // 픽셀 단위 넉넉한 터치 판정
     for (const slot of TREE_SLOTS) {
-      const d = Math.hypot(slot.x - nx, slot.y - ny);
+      if (kindFilter && slot.kind !== kindFilter) continue;
+      const sx = slot.x * rect.width;
+      const sy = slot.y * rect.height;
+      const d = Math.hypot(sx - px, sy - py);
       if (d < bestDist) {
         bestDist = d;
         bestId = slot.id;
       }
     }
-    if (bestId) onSelectSlot(bestId);
+    return bestId;
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const hitId = findSlotAt(e.clientX, e.clientY);
+    if (!hitId) return;
+    const rect = canvas.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    const placedId = tree.placed[hitId];
+    const slot = TREE_SLOTS.find((s) => s.id === hitId);
+
+    if (placedId && slot && onMoveOrnament) {
+      canvas.setPointerCapture(e.pointerId);
+      dragRef.current = {
+        pointerId: e.pointerId,
+        fromSlotId: hitId,
+        ornamentId: placedId,
+        kind: slot.kind,
+        startX: px,
+        startY: py,
+        curX: px,
+        curY: py,
+        dragging: false,
+        hoverSlotId: null,
+      };
+    } else {
+      onSelectSlot(hitId);
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const drag = dragRef.current;
+    const canvas = canvasRef.current;
+    if (!drag || !canvas || drag.pointerId !== e.pointerId) return;
+    const rect = canvas.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    drag.curX = px;
+    drag.curY = py;
+    if (!drag.dragging && Math.hypot(px - drag.startX, py - drag.startY) >= 8) {
+      drag.dragging = true;
+    }
+    if (drag.dragging) {
+      const hover = findSlotAt(e.clientX, e.clientY, drag.kind);
+      drag.hoverSlotId = hover && hover !== drag.fromSlotId ? hover : null;
+    }
+  };
+
+  const finishPointer = (e: React.PointerEvent<HTMLCanvasElement>, cancelled = false) => {
+    const drag = dragRef.current;
+    const canvas = canvasRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    if (canvas && canvas.hasPointerCapture(e.pointerId)) {
+      canvas.releasePointerCapture(e.pointerId);
+    }
+    dragRef.current = null;
+    if (cancelled) return;
+    if (drag.dragging) {
+      if (drag.hoverSlotId && onMoveOrnament) {
+        onMoveOrnament(drag.fromSlotId, drag.hoverSlotId);
+      }
+    } else {
+      onSelectSlot(drag.fromSlotId);
+    }
   };
 
   return (
@@ -609,7 +723,11 @@ export function TreeCanvas({
       <canvas
         ref={canvasRef}
         className="tree-canvas"
-        onClick={handleClick}
+        style={{ touchAction: editing ? 'none' : 'pan-y' }}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={(e) => finishPointer(e, false)}
+        onPointerCancel={(e) => finishPointer(e, true)}
         aria-label="크리스마스 트리 꾸미기 캔버스"
       />
       <div className="tree-badge-top">

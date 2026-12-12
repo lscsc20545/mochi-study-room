@@ -988,6 +988,25 @@ export const actions = {
     commit();
   },
 
+  moveOrnament(fromSlotId: string, toSlotId: string): boolean {
+    const profile = activeProfile();
+    if (!profile || fromSlotId === toSlotId) return false;
+    const fromSlot = slotById(fromSlotId);
+    const toSlot = slotById(toSlotId);
+    const movingId = profile.tree.placed[fromSlotId];
+    if (!fromSlot || !toSlot || !movingId) return false;
+    if (fromSlot.kind !== toSlot.kind) return false;
+    const targetId = profile.tree.placed[toSlotId];
+    profile.tree.placed[toSlotId] = movingId;
+    if (targetId) {
+      profile.tree.placed[fromSlotId] = targetId;
+    } else {
+      delete profile.tree.placed[fromSlotId];
+    }
+    commit();
+    return true;
+  },
+
   autoDecorateTree(): number {
     const profile = activeProfile();
     if (!profile) return 0;
