@@ -463,7 +463,7 @@ export function TreeCanvas({
         ctx.restore();
       }
 
-      // 2. 밤하늘 별
+      // 2. 밤하늘 별 + 초승달 + 먼 겨울 숲 실루엣
       for (const s of stars) {
         const alpha = 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(t * 2.2 + s.phase));
         ctx.fillStyle = `rgba(255, 251, 235, ${alpha.toFixed(2)})`;
@@ -471,40 +471,95 @@ export function TreeCanvas({
         ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
         ctx.fill();
       }
-
-      // 3. 바닥 눈 언덕
-      ctx.fillStyle = curTree.theme === 'cozy' ? '#4a2e2b' : '#dbeafe';
-      ctx.globalAlpha = curTree.theme === 'cozy' ? 0.9 : 0.22;
+      // 따뜻한 달빛
+      ctx.save();
+      const moonX = w * 0.84;
+      const moonY = h * 0.16;
+      const moonGlow = ctx.createRadialGradient(moonX, moonY, 6, moonX, moonY, 34);
+      moonGlow.addColorStop(0, 'rgba(254, 249, 195, 0.42)');
+      moonGlow.addColorStop(1, 'rgba(254, 249, 195, 0)');
+      ctx.fillStyle = moonGlow;
       ctx.beginPath();
-      ctx.ellipse(w * 0.5, h * 0.96, w * 0.62, h * 0.16, 0, 0, Math.PI * 2);
+      ctx.arc(moonX, moonY, 34, 0, Math.PI * 2);
       ctx.fill();
-      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#fef9c3';
+      ctx.beginPath();
+      ctx.arc(moonX, moonY, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = c1;
+      ctx.beginPath();
+      ctx.arc(moonX + 5, moonY - 3, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 먼 배경 겨울 소나무 실루엣
+      ctx.save();
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.32)';
+      const bgTrees = [0.08, 0.17, 0.82, 0.92];
+      for (let i = 0; i < bgTrees.length; i++) {
+        const bx = w * bgTrees[i];
+        const by = h * 0.86;
+        const bh = 38 + (i % 2) * 14;
+        ctx.beginPath();
+        ctx.moveTo(bx, by - bh);
+        ctx.lineTo(bx + 16, by);
+        ctx.lineTo(bx - 16, by);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // 3. 바닥 눈 언덕 + 트리 그림자
+      const snowHill = ctx.createLinearGradient(0, h * 0.78, 0, h);
+      if (curTree.theme === 'cozy') {
+        snowHill.addColorStop(0, '#5c3330');
+        snowHill.addColorStop(1, '#3b1f22');
+      } else {
+        snowHill.addColorStop(0, 'rgba(226, 232, 240, 0.34)');
+        snowHill.addColorStop(1, 'rgba(148, 163, 184, 0.16)');
+      }
+      ctx.fillStyle = snowHill;
+      ctx.beginPath();
+      ctx.ellipse(w * 0.5, h * 0.96, w * 0.65, h * 0.17, 0, 0, Math.PI * 2);
+      ctx.fill();
 
       // 4단계 황금 후광
       if (stage >= 4) {
         const halo = ctx.createRadialGradient(w * 0.5, h * 0.48, 20, w * 0.5, h * 0.48, w * 0.46);
-        halo.addColorStop(0, 'rgba(253, 224, 71, 0.22)');
+        halo.addColorStop(0, 'rgba(253, 224, 71, 0.24)');
         halo.addColorStop(1, 'rgba(253, 224, 71, 0)');
         ctx.fillStyle = halo;
         ctx.fillRect(0, 0, w, h);
       }
 
-      // 4. 나무 기둥 + 러그
-      ctx.fillStyle = '#7c2d12';
+      // 4. 트리 스커트(빨간 러그 + 금색 테두리) & 나무 기둥
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
       ctx.beginPath();
-      ctx.ellipse(w * 0.5, h * 0.87, w * 0.28, h * 0.045, 0, 0, Math.PI * 2);
+      ctx.ellipse(w * 0.5, h * 0.885, w * 0.3, h * 0.05, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = '#5c3a21';
+      ctx.fillStyle = '#991b1b';
       ctx.beginPath();
-      ctx.roundRect(w * 0.455, h * 0.74, w * 0.09, h * 0.13, 6);
+      ctx.ellipse(w * 0.5, h * 0.87, w * 0.27, h * 0.044, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      const trunkGrad = ctx.createLinearGradient(w * 0.45, 0, w * 0.55, 0);
+      trunkGrad.addColorStop(0, '#451a03');
+      trunkGrad.addColorStop(0.5, '#78350f');
+      trunkGrad.addColorStop(1, '#451a03');
+      ctx.fillStyle = trunkGrad;
+      ctx.beginPath();
+      ctx.roundRect(w * 0.455, h * 0.74, w * 0.09, h * 0.135, 6);
       ctx.fill();
 
-      // 5. 3단 크리스마스 트리 본체
+      // 5. 3단 풍성한 크리스마스 트리 본체 (물결 솔잎 끝단)
       const tiers = [
-        { topY: 0.46, botY: 0.79, halfW: 0.34, dark: '#14532d', mid: '#166534' },
-        { topY: 0.30, botY: 0.61, halfW: 0.27, dark: '#166534', mid: '#15803d' },
-        { topY: 0.16, botY: 0.42, halfW: 0.19, dark: '#15803d', mid: '#22c55e' },
+        { topY: 0.46, botY: 0.79, halfW: 0.34, dark: '#14532d', mid: '#166534', scallops: 7 },
+        { topY: 0.30, botY: 0.61, halfW: 0.27, dark: '#166534', mid: '#15803d', scallops: 6 },
+        { topY: 0.16, botY: 0.42, halfW: 0.19, dark: '#15803d', mid: '#22c55e', scallops: 5 },
       ];
       for (const tier of tiers) {
         const grad = ctx.createLinearGradient(w * 0.5, h * tier.topY, w * 0.5, h * tier.botY);
@@ -513,18 +568,37 @@ export function TreeCanvas({
         ctx.fillStyle = grad;
         ctx.beginPath();
         ctx.moveTo(w * 0.5, h * tier.topY);
-        ctx.quadraticCurveTo(w * (0.5 + tier.halfW * 0.55), h * (tier.topY + (tier.botY - tier.topY) * 0.6), w * (0.5 + tier.halfW), h * tier.botY);
-        ctx.quadraticCurveTo(w * 0.5, h * (tier.botY + 0.045), w * (0.5 - tier.halfW), h * tier.botY);
-        ctx.quadraticCurveTo(w * (0.5 - tier.halfW * 0.55), h * (tier.topY + (tier.botY - tier.topY) * 0.6), w * 0.5, h * tier.topY);
+        ctx.quadraticCurveTo(
+          w * (0.5 + tier.halfW * 0.55),
+          h * (tier.topY + (tier.botY - tier.topY) * 0.6),
+          w * (0.5 + tier.halfW),
+          h * tier.botY,
+        );
+        // 아래쪽 솔잎 물결
+        const leftX = w * (0.5 - tier.halfW);
+        const rightX = w * (0.5 + tier.halfW);
+        const segW = (rightX - leftX) / tier.scallops;
+        for (let i = tier.scallops - 1; i >= 0; i--) {
+          const sx1 = leftX + (i + 1) * segW;
+          const sx0 = leftX + i * segW;
+          const midX = (sx0 + sx1) / 2;
+          ctx.quadraticCurveTo(midX, h * (tier.botY + 0.036), sx0, h * tier.botY);
+        }
+        ctx.quadraticCurveTo(
+          w * (0.5 - tier.halfW * 0.55),
+          h * (tier.topY + (tier.botY - tier.topY) * 0.6),
+          w * 0.5,
+          h * tier.topY,
+        );
         ctx.closePath();
         ctx.fill();
 
-        // 2단계 이상: 가지 끝에 눈이 소복이 쌓임
+        // 2단계 이상: 가지 끝에 소복이 쌓인 눈
         if (stage >= 2) {
-          ctx.fillStyle = 'rgba(241, 245, 249, 0.72)';
+          ctx.fillStyle = 'rgba(248, 250, 252, 0.78)';
           ctx.beginPath();
-          ctx.ellipse(w * (0.5 - tier.halfW * 0.78), h * (tier.botY - 0.01), w * 0.045, 4, -0.2, 0, Math.PI * 2);
-          ctx.ellipse(w * (0.5 + tier.halfW * 0.78), h * (tier.botY - 0.01), w * 0.045, 4, 0.2, 0, Math.PI * 2);
+          ctx.ellipse(w * (0.5 - tier.halfW * 0.78), h * (tier.botY - 0.008), w * 0.045, 4.5, -0.2, 0, Math.PI * 2);
+          ctx.ellipse(w * (0.5 + tier.halfW * 0.78), h * (tier.botY - 0.008), w * 0.045, 4.5, 0.2, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -678,120 +752,261 @@ export function TreeCanvas({
           eventRef.current = null;
           nextEventAtRef.current = t + 5 + Math.random() * 6;
         } else if (ev.kind === 'santa') {
-          // 하늘 위를 가로지르는 산타와 루돌프 썰매
+          // 하늘 위를 가로지르는 산타와 루돌프 썰매 (전신 + 선물 보따리 + 금빛 고삐)
           const dir = ev.side;
-          const sx = dir === 1 ? -40 + (w + 80) * p : w + 40 - (w + 80) * p;
-          const sy = h * 0.14 + Math.sin(p * Math.PI * 3) * 9;
-          ev.hitX = sx;
+          const sx = dir === 1 ? -55 + (w + 110) * p : w + 55 - (w + 110) * p;
+          const sy = h * 0.14 + Math.sin(p * Math.PI * 3) * 8;
+          ev.hitX = sx + dir * 6;
           ev.hitY = sy;
-          ev.hitR = 32;
+          ev.hitR = 36;
 
           ctx.save();
           ctx.translate(sx, sy);
           if (dir === -1) ctx.scale(-1, 1);
-          // 별가루 꼬리
-          for (let i = 1; i <= 5; i++) {
-            ctx.fillStyle = `rgba(254, 240, 138, ${(0.55 - i * 0.09).toFixed(2)})`;
+
+          // 반짝이는 별가루 꼬리
+          for (let i = 1; i <= 7; i++) {
+            ctx.fillStyle = `rgba(254, 240, 138, ${(0.62 - i * 0.075).toFixed(2)})`;
             ctx.beginPath();
-            ctx.arc(-20 - i * 9, Math.sin(t * 6 + i) * 3, 2.4 - i * 0.3, 0, Math.PI * 2);
+            ctx.arc(-26 - i * 8, Math.sin(t * 7 + i) * 3.5, 2.6 - i * 0.25, 0, Math.PI * 2);
             ctx.fill();
           }
-          // 썰매 본체
+
+          // 금빛 고삐
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.moveTo(6, -1);
+          ctx.quadraticCurveTo(18, 3, 28, -2);
+          ctx.stroke();
+
+          // 썰매 뒤 선물 보따리
+          ctx.fillStyle = '#15803d';
+          ctx.beginPath();
+          ctx.arc(-18, -7, 8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#fbbf24';
+          ctx.fillRect(-20, -14, 4, 3);
+
+          // 썰매 본체 & 날
           ctx.fillStyle = '#dc2626';
           ctx.beginPath();
-          ctx.roundRect(-18, -4, 22, 11, 4);
+          ctx.roundRect(-24, -4, 30, 12, 5);
           ctx.fill();
-          ctx.strokeStyle = '#fbbf24';
-          ctx.lineWidth = 2;
+          ctx.fillStyle = '#fbbf24';
+          ctx.fillRect(-24, -4, 30, 2.5);
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 2.2;
           ctx.beginPath();
-          ctx.moveTo(-20, 9);
-          ctx.lineTo(8, 9);
-          ctx.quadraticCurveTo(13, 9, 13, 4);
+          ctx.moveTo(-26, 11);
+          ctx.lineTo(10, 11);
+          ctx.quadraticCurveTo(16, 11, 16, 5);
           ctx.stroke();
-          // 산타 모자
-          ctx.fillStyle = '#fef3c7';
+
+          // 산타 할아버지 (얼굴 + 수염 + 빨간 모자 + 흰 방울)
+          ctx.fillStyle = '#fde68a';
           ctx.beginPath();
-          ctx.arc(-7, -8, 5, 0, Math.PI * 2);
+          ctx.arc(-4, -9, 5.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(-3, -6, 4.2, 0, Math.PI);
           ctx.fill();
           ctx.fillStyle = '#ef4444';
           ctx.beginPath();
-          ctx.moveTo(-12, -10);
-          ctx.lineTo(-6, -18);
-          ctx.lineTo(-1, -10);
+          ctx.moveTo(-9, -11);
+          ctx.lineTo(-4, -19);
+          ctx.lineTo(1, -11);
           ctx.closePath();
           ctx.fill();
-          // 앞쪽 루돌프
-          ctx.fillStyle = '#92400e';
+          ctx.fillStyle = '#ffffff';
           ctx.beginPath();
-          ctx.ellipse(22, 1, 8, 5, 0, 0, Math.PI * 2);
+          ctx.arc(-4, -19, 2.1, 0, Math.PI * 2);
           ctx.fill();
-          ctx.beginPath();
-          ctx.arc(29, -5, 4.5, 0, Math.PI * 2);
-          ctx.fill();
-          // 루돌프 빨간 코
-          ctx.fillStyle = '#ef4444';
-          ctx.beginPath();
-          ctx.arc(34, -5, 2.3, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        } else if (ev.kind === 'rudolph') {
-          // 트리 옆에서 빼꼼 고개를 내미는 루돌프
-          const peek = p < 0.2 ? p / 0.2 : p > 0.8 ? (1 - p) / 0.2 : 1;
-          const jump = ev.tapped ? Math.abs(Math.sin(t * 14)) * 10 : 0;
-          const rx = ev.side === 1 ? w * 0.86 - peek * 26 : w * 0.14 + peek * 26;
-          const ry = h * 0.72 - jump;
-          ev.hitX = rx;
-          ev.hitY = ry;
-          ev.hitR = 28;
 
-          ctx.save();
-          ctx.translate(rx, ry);
+          // 하늘을 달리는 전신 루돌프
+          const legSwing = Math.sin(t * 14) * 4;
+          ctx.strokeStyle = '#78350f';
+          ctx.lineWidth = 2.2;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(23, 3);
+          ctx.lineTo(20 - legSwing, 10);
+          ctx.moveTo(31, 3);
+          ctx.lineTo(34 + legSwing, 10);
+          ctx.stroke();
+          // 몸통
           ctx.fillStyle = '#92400e';
           ctx.beginPath();
-          ctx.arc(0, 0, 14, 0, Math.PI * 2);
+          ctx.ellipse(27, 1, 9, 5.2, -0.08, 0, Math.PI * 2);
+          ctx.fill();
+          // 목 & 머리
+          ctx.beginPath();
+          ctx.arc(35, -5, 5, 0, Math.PI * 2);
           ctx.fill();
           // 뿔
           ctx.strokeStyle = '#78350f';
-          ctx.lineWidth = 2.6;
+          ctx.lineWidth = 1.6;
           ctx.beginPath();
-          ctx.moveTo(-6, -11);
-          ctx.lineTo(-12, -23);
-          ctx.moveTo(6, -11);
-          ctx.lineTo(12, -23);
+          ctx.moveTo(34, -9);
+          ctx.lineTo(32, -15);
+          ctx.moveTo(36, -9);
+          ctx.lineTo(39, -15);
           ctx.stroke();
-          // 눈 & 반짝이는 빨간 코
+          // 반짝이는 빨간 코
+          ctx.fillStyle = '#ef4444';
+          ctx.beginPath();
+          ctx.arc(40.5, -5, 2.4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else if (ev.kind === 'rudolph') {
+          // 트리 옆 눈밭을 아장아장 걸어 나오는 전신 아기 루돌프
+          const walkIn = p < 0.25 ? p / 0.25 : p > 0.78 ? (1 - p) / 0.22 : 1;
+          const isWalking = p < 0.25 || p > 0.78;
+          const step = isWalking ? Math.sin(t * 14) * 4.5 : 0;
+          const jump = ev.tapped ? Math.abs(Math.sin(t * 15)) * 12 : 0;
+          const rx = ev.side === 1 ? w * 0.94 - walkIn * (w * 0.14) : w * 0.06 + walkIn * (w * 0.14);
+          const ry = h * 0.80 - jump;
+          const faceDir = ev.side === 1 ? -1 : 1; // 트리를 바라보는 방향
+          ev.hitX = rx;
+          ev.hitY = ry - 8;
+          ev.hitR = 32;
+
+          ctx.save();
+          ctx.translate(rx, ry);
+          // 바닥 그림자
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+          ctx.beginPath();
+          ctx.ellipse(0, 14 + jump * 0.5, 15, 4, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (faceDir === -1) ctx.scale(-1, 1);
+
+          // 네 다리 (걷기 모션)
+          ctx.strokeStyle = '#78350f';
+          ctx.lineWidth = 3.2;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(-7, 4);
+          ctx.lineTo(-8 - step, 13);
+          ctx.moveTo(-2, 4);
+          ctx.lineTo(-2 + step, 13);
+          ctx.moveTo(5, 4);
+          ctx.lineTo(5 - step, 13);
+          ctx.moveTo(9, 4);
+          ctx.lineTo(10 + step, 13);
+          ctx.stroke();
+
+          // 통통한 몸통 + 하얀 배 + 꼬리
+          ctx.fillStyle = '#a16207';
+          ctx.beginPath();
+          ctx.ellipse(0, 1, 13, 8.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#fef3c7';
+          ctx.beginPath();
+          ctx.ellipse(1, 3.5, 8, 4.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // 짧은 꼬리
+          ctx.fillStyle = '#fef3c7';
+          ctx.beginPath();
+          ctx.arc(-13, -1, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 빨간 목도리 (살짝 펄럭임)
+          ctx.fillStyle = '#ef4444';
+          ctx.beginPath();
+          ctx.roundRect(4, -7, 10, 4.5, 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(5, -4);
+          ctx.lineTo(1 + Math.sin(t * 6) * 2, 3);
+          ctx.lineTo(5, 3);
+          ctx.closePath();
+          ctx.fill();
+
+          // 머리 + 귀
+          ctx.fillStyle = '#b45309';
+          ctx.beginPath();
+          ctx.arc(10, -11, 9.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.ellipse(3, -15, 4.5, 2.5, -0.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 가지 뻗은 뿔
+          ctx.strokeStyle = '#78350f';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(7, -19);
+          ctx.lineTo(4, -29);
+          ctx.moveTo(5.5, -24);
+          ctx.lineTo(1, -26);
+          ctx.moveTo(12, -19);
+          ctx.lineTo(15, -29);
+          ctx.moveTo(13.5, -24);
+          ctx.lineTo(18, -26);
+          ctx.stroke();
+
+          // 초롱초롱한 눈
           ctx.fillStyle = '#0f172a';
           ctx.beginPath();
-          ctx.arc(-5, -3, 2, 0, Math.PI * 2);
-          ctx.arc(5, -3, 2, 0, Math.PI * 2);
+          ctx.arc(13, -12.5, 2.1, 0, Math.PI * 2);
           ctx.fill();
-          const noseGlow = 0.7 + 0.3 * Math.sin(t * 8);
-          ctx.fillStyle = `rgba(239, 68, 68, ${noseGlow.toFixed(2)})`;
+          ctx.fillStyle = '#ffffff';
           ctx.beginPath();
-          ctx.arc(0, 4, 4.5, 0, Math.PI * 2);
+          ctx.arc(13.6, -13.2, 0.8, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 발광하는 빨간 코
+          const noseGlow = 0.65 + 0.35 * Math.sin(t * 8);
+          ctx.fillStyle = `rgba(239, 68, 68, ${(noseGlow * 0.35).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(19.5, -10, 7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ef4444';
+          ctx.beginPath();
+          ctx.arc(19.5, -10, 3.6, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
         } else if (ev.kind === 'gift') {
-          // 트리 옆 바닥에 몰래 놓인 반짝이는 깜짝 선물 상자
+          // 트리 옆 바닥에 몰래 놓인 입체 깜짝 선물 상자
           const pop = Math.min(1, p / 0.15);
-          const wobble = Math.sin(t * 7) * 0.12;
-          const gx = ev.side === 1 ? w * 0.85 : w * 0.15;
-          const gy = h * 0.83;
+          const bounce = Math.abs(Math.sin(t * 5)) * 4;
+          const wobble = Math.sin(t * 6) * 0.08;
+          const gx = ev.side === 1 ? w * 0.84 : w * 0.16;
+          const gy = h * 0.84 - bounce;
           ev.hitX = gx;
           ev.hitY = gy;
-          ev.hitR = 28;
+          ev.hitR = 30;
 
           ctx.save();
+          // 바닥 그림자
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
+          ctx.beginPath();
+          ctx.ellipse(gx, h * 0.84 + 13, 16, 4.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+
           ctx.translate(gx, gy);
           ctx.scale(pop, pop);
           ctx.rotate(wobble);
+          // 상자 본체
+          ctx.fillStyle = '#e11d48';
+          ctx.beginPath();
+          ctx.roundRect(-14, -8, 28, 21, 4);
+          ctx.fill();
+          // 뚜껑
           ctx.fillStyle = '#f43f5e';
           ctx.beginPath();
-          ctx.roundRect(-14, -12, 28, 24, 4);
+          ctx.roundRect(-16, -13, 32, 7, 3);
           ctx.fill();
+          // 황금 리본 띠 & 매듭
           ctx.fillStyle = '#fde047';
-          ctx.fillRect(-3, -12, 6, 24);
-          ctx.fillRect(-14, -3, 28, 6);
+          ctx.fillRect(-3, -13, 6, 26);
+          ctx.fillRect(-14, 0, 28, 5);
+          ctx.beginPath();
+          ctx.ellipse(-6, -16, 6, 3.5, -0.35, 0, Math.PI * 2);
+          ctx.ellipse(6, -16, 6, 3.5, 0.35, 0, Math.PI * 2);
+          ctx.fill();
           ctx.restore();
         }
       }
